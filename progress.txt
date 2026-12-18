@@ -1,0 +1,20 @@
+## Codebase Patterns
+- `scripts/ralph/iteration-prompt.md` still says "Digimon Health V-Pet" and cites a "Your procedure this iteration" section; both are leftovers from another project. The spec here is root `CLAUDE.md` + `prd.json` + `tasks/prd-analog-gauge-reader.md`.
+- Typecheck: `export DEVELOPER_DIR=/Applications/Xcode_27_1.app/Contents/Developer; xcodebuild build -project AnalogGaugeReader.xcodeproj -scheme AnalogGaugeReader -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/agr-dd`
+- Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
+---
+
+# Ralph Progress Log
+Started: 2026年12月18日 星期五 01時04分44秒 CST
+---
+
+## 2026-12-18 20:06 - US-001
+- Finished and verified `scripts/download_model.sh` (a draft already existed, uncommitted): pinned revision, per-file SHA-256 manifest, resumable download.
+- Verified: real run exits 0 and resumed the partial weights file; independent `shasum` of model.safetensors matches; rerun with a fake `curl` never called it and left the weights untouched; corrupt weights in a scratch copy exit 1 with a mismatch error; weights are git-ignored; simulator build succeeded.
+- Files changed: scripts/download_model.sh, .gitignore, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - model.safetensors is 1,782,040,921 bytes (about 1.78 GB), relevant to the US-007 size limit.
+  - Partial downloads are kept as `ModelAssets/.<file>.part`, outside the model folder, so they cannot end up in the app bundle.
+  - The tool shell is zsh: `PIPESTATUS` is empty there, so read `$?` without a pipe.
+  - `archive/` and `scripts/ralph/` were already untracked before this story and were left uncommitted on purpose.
+---
