@@ -10,10 +10,11 @@
 - Test images: `GaugeFixture(parameters)` (target `GaugeFixtures`, test-only, no product) gives RGBA `pixels`, `cgImage` and the correct answers. Measure accuracy on `GaugeTestSet.standard` (72 images) and never change that set to improve a result.
 - View the test set: prefix the package test command with `TEST_RUNNER_GAUGE_FIXTURE_OUTPUT=/tmp/gauge-out`; PNGs are written there and the answers printed.
 - Needle: `NeedleDetector().detect(in: GaugeImage, center:, radius:)` returns `NeedleDetection?` (angle, confidence; under 0.5 means no clear needle). Build `GaugeImage` from an upright `CGImage`; `radius` is a fraction of the image WIDTH.
-- The full package test run takes about 2.5 minutes (unoptimized pixel code); use a 600000 ms timeout, and `-only-testing:GaugeCoreTests/<Suite>` while iterating.
+- The full package test run takes 10+ minutes with the real model, longer than one 600000 ms call. Split it: one run with `'-skip-testing:GaugeMLXTests/VisionModelIntegrationTests/readsDialsOfSyntheticGauges()'` and one with `-only-testing:` for that same test (about 7 minutes). Never start two test runs at once; they share the GPU.
 - In the app, the model folder is `Bundle.main.url(forResource: "Qwen3-VL-2B-Instruct-4bit", withExtension: nil)`. If the set of model files changes, update both `scripts/download_model.sh` and the Input Files of the "Check Model Files" build phase.
 - Inference: `VisionModelService(modelDirectory:).respond(to:image:maxTokens:)` in `GaugeMLX`; pass an upright `CGImage`. It loads on first use, throws `CancellationError` when cancelled, and `unload()` frees the memory. Tests that run the model belong in the serialized `VisionModelIntegrationTests` suite, because MLX memory is shared by the whole process.
 - Model response to data: `DialObservationParser.parse(_:)` in `GaugeCore`; the JSON keys it expects are in its doc comment, so keep the prompt and the parser in step. Unit spellings go through `GaugeUnit.normalized`.
+- Dial reading: the protocol `DialReading.readDial(in:)` (`GaugeCore`), implemented by `MLXDialReader(service:)`. When changing the prompt, tune only with `TEST_RUNNER_GAUGE_DIAL_IMAGES=development`, then measure once on the default images (or `=all`, 72 images, about 40 minutes). `TEST_RUNNER_GAUGE_DIAL_REPORT=/tmp/x.txt` saves every raw response.
 - Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
 ---
 
@@ -137,4 +138,25 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - A dial box with any edge outside 0-1000 becomes `nil`, not clamped, because clamping would move the centre. If min >= max, both become `nil`.
   - Numbers in strings are accepted ("0.5", with U+2212 minus too), but not with a comma ("0,5", "1,000"): those labels are dropped as ambiguous.
   - "kg/cm²" is read as kgf/cm², and a bare "C" or "F" as °C or °F. Unit matching ignores case, so "mPa" becomes MPa.
+---
+
+## 2026-12-18 21:38 - US-010
+- Added the protocol `DialReading` (`GaugeCore`) and `MLXDialReader` (`GaugeMLX`): a prompt for JSON only that tells the model to ignore the needle, one retry with a different prompt after a parse failure, then the parser's error. Images smaller than 1024 px are enlarged first.
+- **Measured with the real model** on 12 images of the unchanged `GaugeTestSet.standard` (indices 0, 6, ... 66, fixed before measuring), on this Mac:
+  - JSON success: 12/12 (100%), one of them only after the retry.
+  - Unit correct: 12/12 (100%). Range (min and max) correct: 12/12 (100%).
+  - Label angle error from the true centre: **median 1.44°**, p90 20.1°, max 126.4° (101 labels).
+  - Label angle error from the centre of the model's dial box, which is what the app will have: **median 3.98°**, p90 30.6°, max 126.0°.
+  - Centre of the model's box is off by a median of 0.052 radii, p90 0.250, max 0.346.
+  - Printed numbers found: 101/103; numbers not on the dial: 0. About 35 s per image.
+- Verified: the dial-reading test run succeeded, and a second run with all other package tests passed (71 passed, 0 skipped, 0 failed). The two were separate runs, not one. App simulator build succeeded.
+- Files changed: Packages/GaugeKit/Sources/GaugeCore/DialReading.swift, Packages/GaugeKit/Sources/GaugeMLX/{MLXDialReader,VisionModelService}.swift, Packages/GaugeKit/Tests/GaugeMLXTests/MLXDialReaderTests.swift, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - The model reads the text well but places it unreliably: some labels are far off, and in development runs whole sets of positions were plainly invented (a constant x, or a straight line). US-011 must expect many bad positions in one image, not just one outlier.
+  - The box centre is often more than 3% of the radius off, and US-005 found wrong needles at 12%. Consider refining the centre from the image before using it (US-011); the PRD's end-to-end goal looks at risk otherwise. The PRD's open question about adding Apple Vision OCR for positions is relevant here and is the user's decision.
+  - Prompt choice, on 12 development images (`make(count: 24, seed: 1)`), median error from true centre / from box centre: points 4.9°/10.2°, boxes 2.8°/9.1°, points + enlarged 3.0°/6.7°, boxes + enlarged 1.4°/3.3°. The samples are small, so only the last is clearly better.
+  - The model ignores "Write the JSON on one line" in many answers; the parser does not care.
+  - Temperature is 0, so a retry with the same prompt would give the same bad answer; `retryPrompt(after:)` differs on purpose.
+  - A partial result (for example no labels or no box) is not a parse failure and is not retried; US-011 decides whether it is enough.
+  - Not tested: the other 60 standard images, real photos, and speed on an iPhone.
 ---

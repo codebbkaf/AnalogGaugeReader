@@ -189,10 +189,17 @@ extension CGImage {
     /// The image itself if its longest side is at most `maxSide`, otherwise a smaller sRGB copy
     /// with the same proportions. Transparent areas of a copy become white.
     func scaledDown(toFit maxSide: Int) throws -> CGImage {
-        let longest = max(width, height)
-        guard longest > maxSide else { return self }
+        max(width, height) > maxSide ? try scaled(toLongestSide: maxSide) : self
+    }
 
-        let scale = Double(maxSide) / Double(longest)
+    /// The image itself if its longest side is at least `minSide`, otherwise a larger copy
+    /// like those of `scaledDown`.
+    func scaledUp(toReach minSide: Int) throws -> CGImage {
+        max(width, height) < minSide ? try scaled(toLongestSide: minSide) : self
+    }
+
+    private func scaled(toLongestSide side: Int) throws -> CGImage {
+        let scale = Double(side) / Double(max(width, height))
         let size = CGSize(
             width: max(1, (Double(width) * scale).rounded()),
             height: max(1, (Double(height) * scale).rounded()))
