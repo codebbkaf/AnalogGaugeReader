@@ -1,8 +1,11 @@
+import GaugeCore
 import SwiftUI
 
 struct PhotoPreviewView: View {
     let photo: GaugePhoto
+    let analysis: GaugeAnalysisModel
     let chooseAnother: () -> Void
+    @State private var isAnalyzing = false
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
@@ -16,12 +19,10 @@ struct PhotoPreviewView: View {
                 let layout = verticalSizeClass == .compact
                     ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
                 layout {
-                    // Analysis arrives with US-014.
-                    Button {} label: {
+                    Button { isAnalyzing = true } label: {
                         Text("開始分析").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(true)
 
                     Button(action: chooseAnother) {
                         Text("重新選擇").frame(maxWidth: .infinity)
@@ -31,6 +32,9 @@ struct PhotoPreviewView: View {
                 .controlSize(.large)
                 .frame(maxWidth: 480)
                 .padding()
+            }
+            .navigationDestination(isPresented: $isAnalyzing) {
+                AnalysisView(photo: photo, model: analysis)
             }
             .navigationTitle("預覽")
             .navigationBarTitleDisplayMode(.inline)

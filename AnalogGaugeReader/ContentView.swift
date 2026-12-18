@@ -5,11 +5,14 @@
 //  Created by red on 2026/12/17.
 //
 
+import GaugeCore
 import PhotosUI
 import SwiftUI
 
 struct ContentView: View {
     @State private var photo: GaugePhoto?
+    /// Kept for the life of the app, so the model is loaded only once.
+    @State private var analysis = GaugeAnalysisModel(reader: DialReaders.make())
     @State private var isPickerPresented = false
     @State private var isCameraPresented = false
     /// Where 重新選擇 goes back to.
@@ -26,7 +29,7 @@ struct ContentView: View {
                 choosePhoto: { isPickerPresented = true }
             )
             .navigationDestination(item: $photo) { photo in
-                PhotoPreviewView(photo: photo) {
+                PhotoPreviewView(photo: photo, analysis: analysis) {
                     if isPhotoFromCamera { openCamera() } else { isPickerPresented = true }
                 }
             }

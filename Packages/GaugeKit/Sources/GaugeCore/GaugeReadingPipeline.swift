@@ -66,6 +66,13 @@ public enum GaugeReadingError: Error, Equatable, Sendable {
     case unreadableImage
 }
 
+/// The steps of an analysis, in order.
+public enum GaugeReadingStage: Int, Sendable, Hashable, CaseIterable, Comparable {
+    case loadingModel, readingDial, findingNeedle
+
+    public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+}
+
 /// Reads a gauge: dial, calibration, needle, value.
 public struct GaugeReadingPipeline: Sendable {
     private let reader: any DialReading
@@ -78,14 +85,17 @@ public struct GaugeReadingPipeline: Sendable {
     /// - Parameters:
     ///   - image: Must already be upright.
     ///   - calibration: If given, it is used as it is and the dial reader is not called.
+    ///   - onStage: Called at the start of each step. A given calibration skips the first two.
     /// - Throws: The dial reader's error, `GaugeCalibrationError` if the given calibration is
     ///   invalid, `GaugeReadingError`, or `CancellationError`.
     public func read(
-        _ image: CGImage, calibration: GaugeCalibration? = nil
+        _ image: CGImage, calibration: GaugeCalibration? = nil,
+        onStage: @Sendable (GaugeReadingStage) -> Void = { _ in }
     ) async throws -> GaugeReadingOutcome {
         try Task.checkCancellation()
         if let calibration {
             _ = try calibration.marksClockwiseFromGap()
+            onStage(.findingNeedle)
             let needle = try detectNeedle(in: image, calibration)
             guard let needle, needle.confidence >= ReadingThresholds.minimumNeedle else {
                 return .needsCalibration(PartialGaugeAnalysis(
@@ -97,8 +107,13 @@ public struct GaugeReadingPipeline: Sendable {
                 calibration: calibration, needle: needle, dial: nil))
         }
 
+        onStage(.loadingModel)
+        try await reader.prepare()
+        try Task.checkCancellation()
+        onStage(.readingDial)
         let dial = try await reader.readDial(in: image)
         try Task.checkCancellation()
+        onStage(.findingNeedle)
         guard var calibration = GaugeCalibration(
             dial, imageWidth: Double(image.width), imageHeight: Double(image.height))
         else {

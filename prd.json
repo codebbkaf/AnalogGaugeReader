@@ -216,24 +216,6 @@
       "notes": ""
     },
     {
-      "id": "US-013",
-      "title": "相機拍照",
-      "description": "身為使用者，我要直接拍下眼前的儀表。",
-      "acceptanceCriteria": [
-        "以 AVFoundation 顯示預覽，並疊加圓形對準框與「請正對錶盤」提示",
-        "拍照後進入與相簿相同的預覽畫面",
-        "設定繁體中文的 `NSCameraUsageDescription`",
-        "權限被拒時說明原因，並提供前往「設定」的按鈕",
-        "沒有相機時（例如模擬器），停用「拍照」並顯示原因，不會當機",
-        "App 建置成功",
-        "在 iOS 模擬器以截圖驗證無相機狀態",
-        "Typecheck passes"
-      ],
-      "priority": 13,
-      "passes": false,
-      "notes": "程式碼已完成並提交，只差實機確認，請勿重做。模擬器沒有相機，因此兩項未實際觀察到：(1) AVFoundation 即時預覽，(2) 以真實相機拍照後進入預覽。其餘條件已驗證。請在 iPhone 上：允許相機、直向與橫向各拍一張、確認預覽與照片方向正確且進入預覽畫面，通過後將 passes 改為 true。"
-    },
-    {
       "id": "US-014",
       "title": "分析狀態與模擬器替身",
       "description": "身為使用者，我要知道分析進行到哪一步，也能隨時取消。",
@@ -247,8 +229,8 @@
         "在 iOS 模擬器以截圖驗證",
         "Typecheck passes"
       ],
-      "priority": 14,
-      "passes": false,
+      "priority": 13,
+      "passes": true,
       "notes": ""
     },
     {
@@ -265,7 +247,7 @@
         "在 iOS 模擬器以截圖驗證",
         "Typecheck passes"
       ],
-      "priority": 15,
+      "priority": 14,
       "passes": false,
       "notes": ""
     },
@@ -283,7 +265,7 @@
         "在 iOS 模擬器以截圖驗證",
         "Typecheck passes"
       ],
-      "priority": 16,
+      "priority": 15,
       "passes": false,
       "notes": ""
     },
@@ -301,7 +283,7 @@
         "在 iOS 模擬器以截圖驗證",
         "Typecheck passes"
       ],
-      "priority": 17,
+      "priority": 16,
       "passes": false,
       "notes": ""
     },
@@ -319,7 +301,7 @@
         "App 建置成功且測試通過",
         "Typecheck passes"
       ],
-      "priority": 18,
+      "priority": 17,
       "passes": false,
       "notes": ""
     },
@@ -337,7 +319,7 @@
         "在 iOS 模擬器以截圖驗證",
         "Typecheck passes"
       ],
-      "priority": 19,
+      "priority": 18,
       "passes": false,
       "notes": ""
     },
@@ -355,7 +337,7 @@
         "在 iOS 模擬器以截圖驗證",
         "Typecheck passes"
       ],
-      "priority": 20,
+      "priority": 19,
       "passes": false,
       "notes": ""
     },
@@ -374,7 +356,7 @@
         "在 iOS 模擬器以截圖驗證",
         "Typecheck passes"
       ],
-      "priority": 21,
+      "priority": 20,
       "passes": false,
       "notes": ""
     },
@@ -391,7 +373,7 @@
         "App 建置成功且測試通過",
         "Typecheck passes"
       ],
-      "priority": 22,
+      "priority": 21,
       "passes": false,
       "notes": ""
     },
@@ -408,9 +390,27 @@
         "腳本執行成功，且報告數字來自該次執行",
         "Typecheck passes"
       ],
-      "priority": 23,
+      "priority": 22,
       "passes": false,
       "notes": ""
+    },
+    {
+      "id": "US-013",
+      "title": "相機拍照",
+      "description": "身為使用者，我要直接拍下眼前的儀表。",
+      "acceptanceCriteria": [
+        "以 AVFoundation 顯示預覽，並疊加圓形對準框與「請正對錶盤」提示",
+        "拍照後進入與相簿相同的預覽畫面",
+        "設定繁體中文的 `NSCameraUsageDescription`",
+        "權限被拒時說明原因，並提供前往「設定」的按鈕",
+        "沒有相機時（例如模擬器），停用「拍照」並顯示原因，不會當機",
+        "App 建置成功",
+        "在 iOS 模擬器以截圖驗證無相機狀態",
+        "Typecheck passes"
+      ],
+      "priority": 23,
+      "passes": false,
+      "notes": "程式碼已完成並提交，只差實機確認，請勿重做。模擬器沒有相機，因此兩項未實際觀察到：(1) AVFoundation 即時預覽，(2) 以真實相機拍照後進入預覽。其餘條件已驗證。請在 iPhone 上：允許相機、直向與橫向各拍一張、確認預覽與照片方向正確且進入預覽畫面，通過後將 passes 改為 true。"
     },
     {
       "id": "US-024",

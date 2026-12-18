@@ -40,17 +40,27 @@ public struct MLXDialReader: DialReading {
     /// more accurately when they cover more pixels. `VisionModelService` limits larger ones.
     static let minImageSide = 1024
 
+    private let load: @Sendable () async throws -> Void
     private let respond: @Sendable (_ prompt: String, _ image: CGImage) async throws -> String
 
     public init(service: VisionModelService) {
-        self.init { prompt, image in
+        self.init(load: { try await service.load() }) { prompt, image in
             try await service.respond(to: prompt, image: image, maxTokens: Self.maxTokens).text
         }
     }
 
     /// For tests, with any source of responses.
-    init(respond: @escaping @Sendable (String, CGImage) async throws -> String) {
+    init(
+        load: @escaping @Sendable () async throws -> Void = {},
+        respond: @escaping @Sendable (String, CGImage) async throws -> String
+    ) {
+        self.load = load
         self.respond = respond
+    }
+
+    /// Loads the model if it is not loaded yet.
+    public func prepare() async throws {
+        try await load()
     }
 
     /// Asks once more if the response cannot be parsed, then throws the second

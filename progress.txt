@@ -1,5 +1,5 @@
 ## Codebase Patterns
-- `scripts/ralph/iteration-prompt.md` still says "Digimon Health V-Pet" and cites a "Your procedure this iteration" section; both are leftovers from another project. The spec here is root `CLAUDE.md` + `prd.json` + `tasks/prd-analog-gauge-reader.md`.
+- The spec is root `CLAUDE.md` + `prd.json` + `tasks/prd-analog-gauge-reader.md`.
 - Typecheck: `export DEVELOPER_DIR=/Applications/Xcode_27_1.app/Contents/Developer; xcodebuild build -project AnalogGaugeReader.xcodeproj -scheme AnalogGaugeReader -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/agr-dd`
 - Package tests: `cd Packages/GaugeKit && xcodebuild test -scheme GaugeKit-Package -destination 'platform=macOS' -skipMacroValidation -derivedDataPath /tmp/gk-dd`. The scheme is `GaugeKit-Package` since US-006 (it was `GaugeKit` before). Only `** TEST SUCCEEDED **` reaches the log; for per-test results and skips use `xcrun xcresulttool get test-results summary --path <newest /tmp/gk-dd/Logs/Test/*.xcresult>` (or `tests`).
 - MLX code goes only in `Packages/GaugeKit/Sources/GaugeMLX`. Pass `LocalTokenizerLoader()` wherever mlx-swift-lm wants a `TokenizerLoader`; do not add the `MLXHuggingFace` macros or a Hub downloader.
@@ -21,6 +21,7 @@
 - App screens: `ContentView` owns the navigation, photo picker, loading and error state; `HomeView` and `PhotoPreviewView` only get closures. UI text is written directly in Traditional Chinese (development region `zh-Hant`).
 - Driving the simulator: no tap tool is installed, but `xcodegen` is. Make a throwaway project in /tmp with an empty host app and a UI test target, use `XCUIApplication(bundleIdentifier: "com.hyerdesign.seven.dash.AnalogGaugeReader")`, and write `XCUIScreen.main.screenshot()` PNGs straight to /tmp. Use a simulator made with `simctl create` and delete it afterwards.
 - Camera: `CameraService` (actor, all session work) <- `CameraModel` (permission and state) <- `CameraView`. The simulator has no camera, so 拍照 is disabled there. To see the camera screens, change a scratch copy in /tmp (make `isCameraAvailable` true and replace start/capture with a stored photo); the permission prompt and refusal then work for real in the simulator.
+- Analysis in the app: `GaugeAnalysisModel` (`GaugeCore`, `@MainActor @Observable`) runs one analysis at a time; `ContentView` owns the single instance, `AnalysisView` shows its state. `DialReaders.make()` gives the MLX reader on a device and `StubDialReader` in the simulator; the stub always claims a centred 0-10 bar dial, and the environment variable `GAUGE_STUB=error|empty` shows the failure screens.
 - Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
 ---
 
@@ -216,4 +217,17 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - 重新選擇 goes back to wherever the photo came from (camera or photo library).
   - The wide-angle camera is used without macro switching, so very small gauges up close may be out of focus; check on a device.
   - Not tested: rotation of the live preview and of photos, interruptions (phone calls), runtime session errors, iPad.
+---
+
+## 2026-12-19 01:20 - US-014
+- Done in an interactive session, not by the loop. US-013 was moved behind US-023 at the user's request, because it needs a real iPhone.
+- Added the analysis screen: the three stages, 取消, failure reasons with 重試, and the 模擬器示範資料 label. Added `DialReading.prepare()`, stage reporting in `GaugeReadingPipeline` and `GaugeAnalysisModel`.
+- **手動校正 is shown but disabled** until US-017, which must enable it in `AnalysisView.failure`. The result is only one line of text (fixed at one decimal) until US-015.
+- Verified: 105 package tests passed, 0 skipped; `readsDialsOfSyntheticGauges()` was NOT run. Simulator and unsigned device builds succeeded. Four UI runs on an iPhone 17 / iOS 27.0 simulator with screenshots: all stages to a result; cancel, then nothing late after 6 s, then a new analysis; error, retry, and needs-calibration; landscape.
+- Files changed: AnalogGaugeReader/{AnalysisView,DialReaders,ContentView,PhotoPreviewView}.swift, Packages/GaugeKit/Sources/GaugeCore/{DialReading,GaugeAnalysisModel,GaugeReadingPipeline}.swift, Packages/GaugeKit/Sources/GaugeMLX/MLXDialReader.swift, Packages/GaugeKit/Tests/GaugeCoreTests/GaugeAnalysisModelTests.swift, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Landscape screenshots found 取消 off screen; check every new screen in landscape.
+  - The needle tests occupy all CPU cores for over a minute, so a one-minute `.timeLimit` on other tests fails in a full run.
+  - The user changed the app target's deployment target to iOS 26.6 in Xcode (the PRD says 27.0). That edit and `xcschememanagement.plist` are the user's and were left uncommitted.
+  - Not tested: the analysis with the real model on an iPhone (US-024), iPad, large text.
 ---
