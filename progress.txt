@@ -7,6 +7,8 @@
 - The dial gap is the LARGEST angular space between marks (PRD rule), so sparse marks can be misread: see the US-003 entry before building a calibration from few marks.
 - Test images: `GaugeFixture(parameters)` (target `GaugeFixtures`, test-only, no product) gives RGBA `pixels`, `cgImage` and the correct answers. Measure accuracy on `GaugeTestSet.standard` (72 images) and never change that set to improve a result.
 - View the test set: prefix the package test command with `TEST_RUNNER_GAUGE_FIXTURE_OUTPUT=/tmp/gauge-out`; PNGs are written there and the answers printed.
+- Needle: `NeedleDetector().detect(in: GaugeImage, center:, radius:)` returns `NeedleDetection?` (angle, confidence; under 0.5 means no clear needle). Build `GaugeImage` from an upright `CGImage`; `radius` is a fraction of the image WIDTH.
+- The full package test run takes about 2.5 minutes (unoptimized pixel code); use a 600000 ms timeout, and `-only-testing:GaugeCoreTests/<Suite>` while iterating.
 - Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
 ---
 
@@ -57,4 +59,20 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - `needleFraction = nil` draws a dial without needle or hub, for the US-005 no-needle test.
   - The set has only evenly spaced, clockwise, front-facing dials without glare or shadows, so its results say little about real photos.
   - Swift tests build unoptimized: the fixture tests take about 30 s. Use `-only-testing:` while iterating.
+---
+
+## 2026-12-18 - US-005
+- Added `NeedleDetector`, `NeedleDetection` and `GaugeImage` to `GaugeCore`. It looks for a thin stripe that differs from the dial on both sides and runs unbroken from the hub, then fits a line through the midpoints between its edges. No colour is assumed.
+- Verified by the final package test run (macOS, passed) and a successful app simulator build; GaugeCore also typechecks for iOS 17. Measured on `GaugeTestSet.standard`, unchanged:
+  - Exact centre, 72 cases: 100% within 2°, mean 0.032°, p95 0.097°, max 0.31°.
+  - Centre off by 3% of the radius, 288 cases (4 directions each): 100% within 2°, mean 0.033°, p95 0.102°, max 0.35°.
+  - No tip/tail reversals. The same 72 dials without a needle: highest confidence 0.
+- Files changed: Packages/GaugeKit/Package.swift, Packages/GaugeKit/Sources/GaugeCore/{GaugeImage,NeedleDetector}.swift, Packages/GaugeKit/Tests/GaugeCoreTests/NeedleDetectorTests.swift, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Confidence is 1.0 on every standard image, so this set says nothing about how well confidence is calibrated.
+  - A scratch probe (not committed) degraded the 72 images further. Confident (>= 0.5) but more than 2° wrong: blur sigma 4 px, 4 cases; sigma 7, 12; sigma 10, 19; nearly dial-coloured needle, 3; needle width 0.012, 1. Extra noise (up to 0.45) and darkness (down to 0.1) caused none. So confidence does NOT detect a badly blurred photo; US-011 should consider a separate sharpness check.
+  - In the same probe, all 288 cases stayed within 2° with the centre off by 5% and by 8%; at 12% only 224 did, with 10 confidently wrong.
+  - `angle` is the needle's own direction, not the angle at which the tip is seen from the given centre. With a wrong centre these differ (about 2° for 3% of the radius), while mark angles in US-011 are measured from that wrong centre. Consider this when building the pipeline and the US-016 overlay.
+  - Not tested: real photos, perspective, glare, needle shadows, hubs larger than 0.18 radii (the search starts there), and needles much shorter than 0.8 radii.
+  - Optimized, one detection takes about 8 ms on this Mac at fixture sizes; unoptimized test builds take most of a second.
 ---

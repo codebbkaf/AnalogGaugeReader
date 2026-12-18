@@ -13,7 +13,7 @@ let package = Package(
         .target(name: "GaugeCore"),
         // Test support only. It deliberately has no product, so the app cannot link it.
         .target(name: "GaugeFixtures", dependencies: ["GaugeCore"]),
-        .testTarget(name: "GaugeCoreTests", dependencies: ["GaugeCore"]),
+        .testTarget(name: "GaugeCoreTests", dependencies: ["GaugeCore", "GaugeFixtures"]),
         .testTarget(name: "GaugeFixturesTests", dependencies: ["GaugeFixtures"]),
     ]
 )
