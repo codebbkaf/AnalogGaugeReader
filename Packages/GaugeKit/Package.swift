@@ -11,7 +11,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/ml-explore/mlx-swift-lm", .upToNextMinor(from: "3.33.0")),
-        // Same range as mlx-swift-lm 3.33.x. Tests use it directly to check the GPU.
+        // Same range as mlx-swift-lm 3.33.x. Used directly for MLX's memory settings.
         .package(url: "https://github.com/ml-explore/mlx-swift", .upToNextMinor(from: "0.33.0")),
         .package(url: "https://github.com/huggingface/swift-transformers", from: "1.4.0"),
     ],
@@ -23,6 +23,7 @@ let package = Package(
             name: "GaugeMLX",
             dependencies: [
                 "GaugeCore",
+                .product(name: "MLX", package: "mlx-swift"),
                 .product(name: "MLXVLM", package: "mlx-swift-lm"),
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
                 .product(name: "Tokenizers", package: "swift-transformers"),
@@ -34,7 +35,9 @@ let package = Package(
         .testTarget(name: "GaugeFixturesTests", dependencies: ["GaugeFixtures"]),
         .testTarget(
             name: "GaugeMLXTests",
-            dependencies: ["GaugeMLX", .product(name: "MLX", package: "mlx-swift")]
+            dependencies: [
+                "GaugeMLX", "GaugeFixtures", .product(name: "MLX", package: "mlx-swift"),
+            ]
         ),
     ]
 )

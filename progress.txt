@@ -12,6 +12,7 @@
 - Needle: `NeedleDetector().detect(in: GaugeImage, center:, radius:)` returns `NeedleDetection?` (angle, confidence; under 0.5 means no clear needle). Build `GaugeImage` from an upright `CGImage`; `radius` is a fraction of the image WIDTH.
 - The full package test run takes about 2.5 minutes (unoptimized pixel code); use a 600000 ms timeout, and `-only-testing:GaugeCoreTests/<Suite>` while iterating.
 - In the app, the model folder is `Bundle.main.url(forResource: "Qwen3-VL-2B-Instruct-4bit", withExtension: nil)`. If the set of model files changes, update both `scripts/download_model.sh` and the Input Files of the "Check Model Files" build phase.
+- Inference: `VisionModelService(modelDirectory:).respond(to:image:maxTokens:)` in `GaugeMLX`; pass an upright `CGImage`. It loads on first use, throws `CancellationError` when cancelled, and `unload()` frees the memory. Tests that run the model belong in the serialized `VisionModelIntegrationTests` suite, because MLX memory is shared by the whole process.
 - Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
 ---
 
@@ -106,4 +107,19 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - Signed device builds work from the command line on this machine without `-allowProvisioningUpdates`. Nothing was installed on a physical device, and the memory limit's effect there is untested (US-022, US-024).
   - No app code reads the bundled model yet; loading is US-008.
   - Each DerivedData folder now holds about 2 GB of model per configuration; delete scratch ones in /tmp.
+---
+
+## 2026-12-18 20:48 - US-008
+- Added the actor `VisionModelService` to `GaugeMLX`: loads Qwen3-VL from a local folder, answers a prompt about an image at temperature 0, with a token limit, cancellation, an image size limit (default 1024 px), `MLX.Memory.cacheLimit` (default 20 MB), `unload()`, and errors that name a missing folder or files.
+- **The integration tests really ran with the real model; they were not skipped.** Final full package run on macOS: 47 tests passed, 0 skipped, 0 failed.
+- Verified: for `GaugeTestSet.standard[0]` the model listed 0, 10, ... 100 and °C, which matches the image (viewed). Asking twice gave the same answer. Loading added over 1 GB of MLX memory and `unload()` brought it back to within 50 MB. Cancelling and unloading each stopped a long answer in under 3 s. With model.safetensors temporarily moved away, the three integration tests were reported as "Skipped: Model missing: run scripts/download_model.sh"; the file was then restored. App simulator build succeeded.
+- Files changed: Packages/GaugeKit/Package.swift, Packages/GaugeKit/Sources/GaugeMLX/VisionModelService.swift, Packages/GaugeKit/Tests/GaugeMLXTests/{GaugeMLXTests,VisionModelServiceTests}.swift, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Only one image's content was checked by eye, with a simple question. This says nothing about accuracy over the test set or about positions; that is US-010.
+  - `Response.reachedTokenLimit` tells when an answer was cut off, so US-010 can tell truncated JSON from bad JSON.
+  - mlx-swift-lm also limits an image to 1,280 image tokens (about 1.3 megapixels, 32 x 32 pixels per token) unless `UserInput.processing.maxPixels` is set, and rounds each side to a multiple of 32. Raising `maxImageSide` above 1024 therefore changes little for square images.
+  - `generation_config.json` asks for sampling at temperature 0.7; `VisionModelService` builds its own `GenerateParameters`, so that file's sampling values are not used.
+  - Cancelling cannot interrupt weight loading or the GPU step in progress (including reading the image); it takes effect right after. Wait for the generation task, not only its stream, before freeing the model: the stream ends earlier than the GPU work.
+  - Files are checked for existence and non-zero size only. A truncated weights file is not detected here and its behaviour was not tested; the download script checks SHA-256.
+  - Not tested: inference, speed and memory on an iPhone (US-022, US-024).
 ---

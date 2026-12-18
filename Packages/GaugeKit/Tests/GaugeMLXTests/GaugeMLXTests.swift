@@ -5,12 +5,15 @@ import MLXLMCommon
 import Testing
 
 /// `ModelAssets/` is git-ignored, so it may be missing; run `scripts/download_model.sh`.
-private let modelDirectory = URL(filePath: #filePath)
+let modelDirectory = URL(filePath: #filePath)
     .appending(path: "../../../../../ModelAssets/Qwen3-VL-2B-Instruct-4bit")
     .standardizedFileURL
 
 private let hasModel = FileManager.default.fileExists(
     atPath: modelDirectory.appending(path: "tokenizer.json").path)
+
+let hasModelWeights = FileManager.default.fileExists(
+    atPath: modelDirectory.appending(path: "model.safetensors").path)
 
 @Suite struct GaugeMLXTests {
     /// Fails if MLX's Metal shader library was not built or cannot be found.
