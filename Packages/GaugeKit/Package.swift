@@ -11,6 +11,9 @@ let package = Package(
     targets: [
         // Pure logic: must not depend on MLX, SwiftUI or UIKit.
         .target(name: "GaugeCore"),
+        // Test support only. It deliberately has no product, so the app cannot link it.
+        .target(name: "GaugeFixtures", dependencies: ["GaugeCore"]),
         .testTarget(name: "GaugeCoreTests", dependencies: ["GaugeCore"]),
+        .testTarget(name: "GaugeFixturesTests", dependencies: ["GaugeFixtures"]),
     ]
 )
