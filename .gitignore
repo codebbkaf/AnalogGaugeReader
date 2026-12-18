@@ -2,3 +2,4 @@
 .last-branch
 ModelAssets/
 __pycache__/
+.swiftpm/

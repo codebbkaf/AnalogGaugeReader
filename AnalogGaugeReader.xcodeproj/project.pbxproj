@@ -6,6 +6,10 @@
 	objectVersion = 110;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		9D926CA030D439F7001D636C /* GaugeCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9D926CA130D439F7001D636C /* GaugeCore */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		9D926C9030D439F6001D636C /* AnalogGaugeReader.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AnalogGaugeReader.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -22,6 +26,7 @@
 		9D926C8D30D439F6001D636C /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				9D926CA030D439F7001D636C /* GaugeCore in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -60,6 +65,9 @@
 				9D926C9230D439F6001D636C /* AnalogGaugeReader */,
 			);
 			name = AnalogGaugeReader;
+			packageProductDependencies = (
+				9D926CA130D439F7001D636C /* GaugeCore */,
+			);
 			productName = AnalogGaugeReader;
 			productReference = 9D926C9030D439F6001D636C /* AnalogGaugeReader.app */;
 			productType = "com.apple.product-type.application";
@@ -88,6 +96,9 @@
 			);
 			mainGroup = 9D926C8730D439F6001D636C;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				9D926CA230D439F7001D636C /* XCLocalSwiftPackageReference "Packages/GaugeKit" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 9D926C9130D439F6001D636C /* Products */;
 			projectDirPath = "";
@@ -320,6 +331,20 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		9D926CA230D439F7001D636C /* XCLocalSwiftPackageReference "Packages/GaugeKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/GaugeKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		9D926CA130D439F7001D636C /* GaugeCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GaugeCore;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 9D926C8830D439F6001D636C /* Project object */;
 	validationLevel = 1;

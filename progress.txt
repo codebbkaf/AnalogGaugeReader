@@ -1,6 +1,8 @@
 ## Codebase Patterns
 - `scripts/ralph/iteration-prompt.md` still says "Digimon Health V-Pet" and cites a "Your procedure this iteration" section; both are leftovers from another project. The spec here is root `CLAUDE.md` + `prd.json` + `tasks/prd-analog-gauge-reader.md`.
 - Typecheck: `export DEVELOPER_DIR=/Applications/Xcode_27_1.app/Contents/Developer; xcodebuild build -project AnalogGaugeReader.xcodeproj -scheme AnalogGaugeReader -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/agr-dd`
+- Package tests: `cd Packages/GaugeKit && xcodebuild test -scheme GaugeKit -destination 'platform=macOS' -skipMacroValidation -derivedDataPath /tmp/gk-dd`. With only one library product the scheme is `GaugeKit`, not the PRD's `GaugeKit-Package`; recheck with `xcodebuild -list` after adding products.
+- Pure logic goes in `Packages/GaugeKit/Sources/GaugeCore` (no MLX/SwiftUI/UIKit); tests use Swift Testing. Wrap angles with `GaugeAngle.normalized`.
 - Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
 ---
 
@@ -17,4 +19,15 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - Partial downloads are kept as `ModelAssets/.<file>.part`, outside the model folder, so they cannot end up in the app bundle.
   - The tool shell is zsh: `PIPESTATUS` is empty there, so read `$?` without a pipe.
   - `archive/` and `scripts/ralph/` were already untracked before this story and were left uncommitted on purpose.
+---
+
+## 2026-12-18 20:07 - US-002
+- Added the local package `Packages/GaugeKit` (iOS 17 / macOS 14) with `GaugeCore` and `GaugeCoreTests`, and linked `GaugeCore` to the app target.
+- `GaugeCore` contains only `GaugeAngle.normalized` so far, which encodes the PRD angle convention.
+- Verified: macOS package tests ran (1 test, 7 cases) and passed; package builds for iOS 17; app simulator build succeeded; GaugeCore symbols are in the built app binary; a scratch copy of the app with `import GaugeCore` builds.
+- Files changed: Packages/GaugeKit/**, AnalogGaugeReader.xcodeproj/project.pbxproj, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Linking another package product needs three pbxproj entries: PBXBuildFile, the target's packageProductDependencies, and XCSwiftPackageProductDependency. The XCLocalSwiftPackageReference already exists.
+  - To check linked symbols, demangle first (`nm ... | xcrun swift-demangle | grep GaugeCore`) on `AnalogGaugeReader.debug.dylib`; Swift mangling shortens repeated words, so grepping raw names finds nothing.
+  - No app source imports GaugeCore yet.
 ---
