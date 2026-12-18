@@ -17,6 +17,9 @@
 - Dial reading: the protocol `DialReading.readDial(in:)` (`GaugeCore`), implemented by `MLXDialReader(service:)`. When changing the prompt, tune only with `TEST_RUNNER_GAUGE_DIAL_IMAGES=development`, then measure once on the default images (or `=all`, 72 images, about 40 minutes). `TEST_RUNNER_GAUGE_DIAL_REPORT=/tmp/x.txt` saves every raw response.
 - Whole reading: `GaugeReadingPipeline(reader:).read(cgImage, calibration:)` in `GaugeCore` returns `.reading(GaugeAnalysis)` or `.needsCalibration(PartialGaugeAnalysis)`; other failures are thrown. Every limit for rejecting labels and for confidence is in `ReadingThresholds`.
 - `GaugeCalibration.gapAngle` (optional) says where the dial's gap is; `nil` means the largest-gap rule. Code that moves, rotates or edits marks must move or clear `gapAngle` too.
+- Photo files become analysis input only through `UprightImage.decode(_:)` (`GaugeCore`): it applies the EXIF orientation to the pixels and limits the longer side to 3072 px. In the app, `GaugePhoto.image` is already upright; camera photos (US-013) should go the same way.
+- App screens: `ContentView` owns the navigation, photo picker, loading and error state; `HomeView` and `PhotoPreviewView` only get closures. UI text is written directly in Traditional Chinese (development region `zh-Hant`).
+- Driving the simulator: no tap tool is installed, but `xcodegen` is. Make a throwaway project in /tmp with an empty host app and a UI test target, use `XCUIApplication(bundleIdentifier: "com.hyerdesign.seven.dash.AnalogGaugeReader")`, and write `XCUIScreen.main.screenshot()` PNGs straight to /tmp. Use a simulator made with `simctl create` and delete it afterwards.
 - Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
 ---
 
@@ -181,4 +184,19 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - With a given calibration, confidence depends on the needle only. An invalid one throws `GaugeCalibrationError`.
   - `iteration-prompt.md` still says "Digimon"; the story was taken from `prd.json` as before.
   - Not tested: real photos.
+---
+
+## 2026-12-18 22:06 - US-012
+- Added the home screen (拍照 disabled until US-013, 從相簿選取), the system photo picker without library permission, the preview with 開始分析 and 重新選擇, load errors in Traditional Chinese, and `UprightImage` in `GaugeCore`. Changed the project's development region from `en` to `zh-Hant`.
+- **開始分析 is shown but disabled**: there is nothing to start until US-014, which must enable it in `PhotoPreviewView`.
+- Verified in an iPhone 17 / iOS 27.0 simulator with screenshots: home; picker (it says the app can only access selected items; no permission prompt); a sideways photo tagged EXIF 6 shown upright, and the same pixels without the tag shown as stored; choosing another photo and the same photo again; landscape; back to home. With one photo's original file overwritten by random bytes, the error alert appeared, appeared again for the same photo, and another photo then loaded (in dark mode with large text).
+- Verified on macOS: 100 package tests passed, 0 skipped, 0 failed, covering all 8 EXIF orientations. The long real-model test `readsDialsOfSyntheticGauges()` was NOT run; no code it uses changed. App simulator build succeeded.
+- Files changed: AnalogGaugeReader/{ContentView,HomeView,PhotoPreviewView,GaugePhoto}.swift, AnalogGaugeReader.xcodeproj/project.pbxproj, Packages/GaugeKit/Sources/GaugeCore/UprightImage.swift, Packages/GaugeKit/Tests/GaugeCoreTests/UprightImageTests.swift, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - ImageIO reports status "complete" even for truncated files (probed with PNG, JPEG, HEIC, TIFF, GIF), so a photo missing its end can load with a blank part and no error. The user can only see this in the preview.
+  - `pickedItem` is reset to nil after each load; otherwise picking the same photo again would not start a load.
+  - In XCUITest the picker's photos are `app.images` with identifier `PXGGridLayout-Info`. To cause a load error, overwrite a file in the simulator's `data/Media/DCIM/100APPLE`.
+  - Screenshots taken in landscape come out in portrait pixels; rotate them before viewing.
+  - Swift Testing: a `#require` nested inside another `#require` does not compile ("recursive expansion of macro").
+  - Not tested: iCloud-only photos (the "unavailable" message and the loading indicator were not seen), iPad, a real device.
 ---
