@@ -13,6 +13,7 @@
 - The full package test run takes about 2.5 minutes (unoptimized pixel code); use a 600000 ms timeout, and `-only-testing:GaugeCoreTests/<Suite>` while iterating.
 - In the app, the model folder is `Bundle.main.url(forResource: "Qwen3-VL-2B-Instruct-4bit", withExtension: nil)`. If the set of model files changes, update both `scripts/download_model.sh` and the Input Files of the "Check Model Files" build phase.
 - Inference: `VisionModelService(modelDirectory:).respond(to:image:maxTokens:)` in `GaugeMLX`; pass an upright `CGImage`. It loads on first use, throws `CancellationError` when cancelled, and `unload()` frees the memory. Tests that run the model belong in the serialized `VisionModelIntegrationTests` suite, because MLX memory is shared by the whole process.
+- Model response to data: `DialObservationParser.parse(_:)` in `GaugeCore`; the JSON keys it expects are in its doc comment, so keep the prompt and the parser in step. Unit spellings go through `GaugeUnit.normalized`.
 - Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
 ---
 
@@ -122,4 +123,18 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - Cancelling cannot interrupt weight loading or the GPU step in progress (including reading the image); it takes effect right after. Wait for the generation task, not only its stream, before freeing the model: the stream ends earlier than the GPU work.
   - Files are checked for existence and non-zero size only. A truncated weights file is not detected here and its behaviour was not tested; the download script checks SHA-256.
   - Not tested: inference, speed and memory on an iPhone (US-022, US-024).
+---
+
+## 2026-12-18 20:54 - US-009
+- Added `DialObservation` (with `NormalizedRect`, `ScaleLabel`), `DialObservationParser`, `DialObservationError` and `GaugeUnit` to `GaugeCore`, plus the internal `LenientJSON` reader.
+- Verified: full macOS package run passed (64 tests, 0 skipped, 0 failed), covering every case the story lists, including a response cut at every possible length and 20,000 nested brackets; app simulator build succeeded.
+- Files changed: Packages/GaugeKit/Sources/GaugeCore/{DialObservation,DialObservationParser,GaugeUnit,LenientJSON}.swift, Packages/GaugeKit/Tests/GaugeCoreTests/DialObservationParserTests.swift, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - All test responses are handwritten. The parser has NOT been tried on real model output; US-010 does that and may need to adjust the JSON keys (`dial`, `unit`, `min`, `max`, `labels[].value`, `labels[].point_2d` or `bbox_2d`).
+  - `LenientJSON` exists because Foundation's parsers cannot tell truncated from malformed JSON and reject the whole document for one `NaN` or `1e999`. It is strict about everything else (no trailing commas or single quotes).
+  - A successful parse can be partial: `bounds`, `unit`, `minimum` and `maximum` are optional and `labels` may be empty. US-010 must decide whether that deserves the retry, US-011 whether it is enough.
+  - A repeated value counts as a duplicate even at another position, and the first is kept, which may be the wrong one. Different values at the same position are all kept; US-011's outlier check has to handle those.
+  - A dial box with any edge outside 0-1000 becomes `nil`, not clamped, because clamping would move the centre. If min >= max, both become `nil`.
+  - Numbers in strings are accepted ("0.5", with U+2212 minus too), but not with a comma ("0,5", "1,000"): those labels are dropped as ambiguous.
+  - "kg/cm²" is read as kgf/cm², and a bare "C" or "F" as °C or °F. Unit matching ignores case, so "mPa" becomes MPa.
 ---
