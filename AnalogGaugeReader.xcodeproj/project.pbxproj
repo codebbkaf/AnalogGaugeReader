@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		9D926CA030D439F7001D636C /* GaugeCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9D926CA130D439F7001D636C /* GaugeCore */; };
+		9D926CA330D439F7001D636C /* GaugeMLX in Frameworks */ = {isa = PBXBuildFile; productRef = 9D926CA430D439F7001D636C /* GaugeMLX */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -27,6 +28,7 @@
 			isa = PBXFrameworksBuildPhase;
 			files = (
 				9D926CA030D439F7001D636C /* GaugeCore in Frameworks */,
+				9D926CA330D439F7001D636C /* GaugeMLX in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -67,6 +69,7 @@
 			name = AnalogGaugeReader;
 			packageProductDependencies = (
 				9D926CA130D439F7001D636C /* GaugeCore */,
+				9D926CA430D439F7001D636C /* GaugeMLX */,
 			);
 			productName = AnalogGaugeReader;
 			productReference = 9D926C9030D439F6001D636C /* AnalogGaugeReader.app */;
@@ -343,6 +346,10 @@
 		9D926CA130D439F7001D636C /* GaugeCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = GaugeCore;
+		};
+		9D926CA430D439F7001D636C /* GaugeMLX */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GaugeMLX;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

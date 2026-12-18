@@ -1,7 +1,9 @@
 ## Codebase Patterns
 - `scripts/ralph/iteration-prompt.md` still says "Digimon Health V-Pet" and cites a "Your procedure this iteration" section; both are leftovers from another project. The spec here is root `CLAUDE.md` + `prd.json` + `tasks/prd-analog-gauge-reader.md`.
 - Typecheck: `export DEVELOPER_DIR=/Applications/Xcode_27_1.app/Contents/Developer; xcodebuild build -project AnalogGaugeReader.xcodeproj -scheme AnalogGaugeReader -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/agr-dd`
-- Package tests: `cd Packages/GaugeKit && xcodebuild test -scheme GaugeKit -destination 'platform=macOS' -skipMacroValidation -derivedDataPath /tmp/gk-dd`. With only one library product the scheme is `GaugeKit`, not the PRD's `GaugeKit-Package`; recheck with `xcodebuild -list` after adding products.
+- Package tests: `cd Packages/GaugeKit && xcodebuild test -scheme GaugeKit-Package -destination 'platform=macOS' -skipMacroValidation -derivedDataPath /tmp/gk-dd`. The scheme is `GaugeKit-Package` since US-006 (it was `GaugeKit` before). Only `** TEST SUCCEEDED **` reaches the log; for per-test results and skips use `xcrun xcresulttool get test-results summary --path <newest /tmp/gk-dd/Logs/Test/*.xcresult>` (or `tests`).
+- MLX code goes only in `Packages/GaugeKit/Sources/GaugeMLX`. Pass `LocalTokenizerLoader()` wherever mlx-swift-lm wants a `TokenizerLoader`; do not add the `MLXHuggingFace` macros or a Hub downloader.
+- Two lock files must be committed together when dependencies change: `Packages/GaugeKit/Package.resolved` and `AnalogGaugeReader.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`.
 - Pure logic goes in `Packages/GaugeKit/Sources/GaugeCore` (no MLX/SwiftUI/UIKit); tests use Swift Testing. Wrap angles with `GaugeAngle.normalized`.
 - `GaugeCalibration` is plain data and may be invalid; `reading(atAngle:)` and `marksClockwiseFromGap()` validate and throw `GaugeCalibrationError`. `center` is in normalized image coordinates and `radius` is a fraction of the image WIDTH.
 - The dial gap is the LARGEST angular space between marks (PRD rule), so sparse marks can be misread: see the US-003 entry before building a calibration from few marks.
@@ -75,4 +77,18 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - `angle` is the needle's own direction, not the angle at which the tip is seen from the given centre. With a wrong centre these differ (about 2° for 3% of the radius), while mark angles in US-011 are measured from that wrong centre. Consider this when building the pipeline and the US-016 overlay.
   - Not tested: real photos, perspective, glare, needle shadows, hubs larger than 0.18 radii (the search starts there), and needles much shorter than 0.8 radii.
   - Optimized, one detection takes about 8 ms on this Mac at fixture sizes; unoptimized test builds take most of a second.
+---
+
+## 2026-12-18 - US-006
+- Added target and product `GaugeMLX` (GaugeCore, MLXVLM and MLXLMCommon from mlx-swift-lm 3.33.0, Tokenizers from swift-transformers 1.4.0) and linked it to the app. Its only code so far is `LocalTokenizerLoader`.
+- Installed the Metal Toolchain (it was missing); `xcrun metal --version` now prints 32023.921.
+- Verified: full package tests passed (40 tests, 0 skipped), including an MLX calculation on the GPU and the real Qwen3-VL tokenizer and chat template; app simulator build succeeded and contains GaugeMLX and MLXVLM symbols but no GaugeFixtures; unsigned iOS device build succeeded; the app launched in the iPhone 18 Pro simulator and was still running after 6 s.
+- Files changed: Packages/GaugeKit/{Package.swift,Package.resolved}, Packages/GaugeKit/Sources/GaugeMLX/LocalTokenizerLoader.swift, Packages/GaugeKit/Tests/GaugeMLXTests/GaugeMLXTests.swift, AnalogGaugeReader.xcodeproj/{project.pbxproj,project.xcworkspace/xcshareddata/swiftpm/Package.resolved}, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Model weights have NOT been loaded and no inference has run yet; that is US-008.
+  - Tokenizers pulls in swift-transformers' Hub module and swift-huggingface, so download code is in the binary although nothing calls it (relevant to FR-3).
+  - `GaugeMLXTests` finds the model via `#filePath` in `ModelAssets/`, and its tokenizer test is skipped if the model is missing. Reuse this for the US-008 integration test.
+  - `GaugeMLX` does not declare the `MLX` product yet (only its tests do). Add it to the target when US-008 needs `MLX.Memory`.
+  - The Debug simulator build is universal (arm64 and x86_64); its debug dylib is about 162 MB, before any model.
+  - The user's open Xcode changes the tracked `xcschememanagement.plist`; that change was left uncommitted on purpose.
 ---
