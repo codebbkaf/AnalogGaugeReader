@@ -15,6 +15,8 @@
 - Inference: `VisionModelService(modelDirectory:).respond(to:image:maxTokens:)` in `GaugeMLX`; pass an upright `CGImage`. It loads on first use, throws `CancellationError` when cancelled, and `unload()` frees the memory. Tests that run the model belong in the serialized `VisionModelIntegrationTests` suite, because MLX memory is shared by the whole process.
 - Model response to data: `DialObservationParser.parse(_:)` in `GaugeCore`; the JSON keys it expects are in its doc comment, so keep the prompt and the parser in step. Unit spellings go through `GaugeUnit.normalized`.
 - Dial reading: the protocol `DialReading.readDial(in:)` (`GaugeCore`), implemented by `MLXDialReader(service:)`. When changing the prompt, tune only with `TEST_RUNNER_GAUGE_DIAL_IMAGES=development`, then measure once on the default images (or `=all`, 72 images, about 40 minutes). `TEST_RUNNER_GAUGE_DIAL_REPORT=/tmp/x.txt` saves every raw response.
+- Whole reading: `GaugeReadingPipeline(reader:).read(cgImage, calibration:)` in `GaugeCore` returns `.reading(GaugeAnalysis)` or `.needsCalibration(PartialGaugeAnalysis)`; other failures are thrown. Every limit for rejecting labels and for confidence is in `ReadingThresholds`.
+- `GaugeCalibration.gapAngle` (optional) says where the dial's gap is; `nil` means the largest-gap rule. Code that moves, rotates or edits marks must move or clear `gapAngle` too.
 - Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
 ---
 
@@ -159,4 +161,24 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - Temperature is 0, so a retry with the same prompt would give the same bad answer; `retryPrompt(after:)` differs on purpose.
   - A partial result (for example no labels or no box) is not a parse failure and is not retried; US-011 decides whether it is enough.
   - Not tested: the other 60 standard images, real photos, and speed on an iPhone.
+---
+
+## 2026-12-18 - US-011
+- Added `GaugeReadingPipeline`, `ScaleFit` (rejects labels that break even spacing or order) and `ReadingConfidence`/`ReadingThresholds` to `GaugeCore`, plus the optional `GaugeCalibration.gapAngle`: once labels are rejected, the largest space between marks is often not the gap.
+- Asks for manual calibration when there is no dial box, when fewer than 3 labels or not more than half of them agree, when the needle is unclear, or when the needle is beyond the last usable mark although the printed scale continues.
+- Verified: package tests passed on macOS in two separate runs (95 tests; then the real-model dial test alone, 1 test), 0 skipped, 0 failed; app simulator build succeeded.
+- Extra measurement, not a committed test: saved real responses from US-010 replayed through the pipeline. Error is in % of the range.
+  - 12 standard images: 8 readings (6 high, 1 medium, 1 low), all within 1.0%; 4 asked for manual calibration. So 8/12 within 5%, under the PRD's 80% goal on this small sample.
+  - 72 development responses (24 images, several older prompts, so not independent): the worst "high" was 4.1%, the worst "medium" 8.1%, and "low" reached 22.4%. Thresholds were set before this and not changed after.
+- Files changed: Packages/GaugeKit/Sources/GaugeCore/{GaugeReadingPipeline,ScaleFit,ReadingConfidence,GaugeCalibration,ScaleConversion}.swift, Packages/GaugeKit/Tests/GaugeCoreTests/{GaugeReadingPipelineTests,ScaleConversionTests}.swift, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - The model's dial box is the main weakness: all 4 manual standard cases had a centre 0.14-0.35 radii off, and no needle was found. Refining the centre from the image would help most; it was left out because the story derives the centre from the box.
+  - The box surrounds the bezel, so the radius comes out about 1.1 times the dial face. On one development image the needle was then 7.5-8.9 degrees wrong with confidence 1.0.
+  - A needle resting at the end of the scale can be flagged `isOutOfRange` because the end mark is a few degrees off (standard image 48; the value itself was right). US-015 should word that hint carefully.
+  - A whole set of labels shifted by the same amount stays consistent and cannot be noticed (the 22.4% case, which was "low" for its deviation).
+  - Dials with uneven spacing lose labels in `ScaleFit` and normally end in manual calibration; a given calibration supports them.
+  - `unit` is an empty string if the model did not read it; the UI must handle that.
+  - With a given calibration, confidence depends on the needle only. An invalid one throws `GaugeCalibrationError`.
+  - `iteration-prompt.md` still says "Digimon"; the story was taken from `prd.json` as before.
+  - Not tested: real photos.
 ---

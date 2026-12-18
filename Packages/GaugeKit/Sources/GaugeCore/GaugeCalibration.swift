@@ -33,12 +33,19 @@ public struct GaugeCalibration: Codable, Sendable, Hashable {
     public var unit: String
     /// At least two marks, in any order.
     public var marks: [ScaleMark]
+    /// An angle known to lie between the last and the first mark, off the scale. `nil` means
+    /// that the largest space between marks is the gap, which is wrong if marks are missing.
+    public var gapAngle: Double?
 
-    public init(center: NormalizedPoint, radius: Double, unit: String, marks: [ScaleMark]) {
+    public init(
+        center: NormalizedPoint, radius: Double, unit: String, marks: [ScaleMark],
+        gapAngle: Double? = nil
+    ) {
         self.center = center
         self.radius = radius
         self.unit = unit
         self.marks = marks
+        self.gapAngle = gapAngle
     }
 }
 

@@ -11,8 +11,8 @@ public enum GaugeCalibrationError: Error, Equatable, Sendable {
 extension GaugeCalibration {
     /// Converts a needle angle to a value by interpolating linearly between neighbouring marks.
     ///
-    /// The largest angular space between marks is taken to be the dial's gap. Marks must
-    /// therefore be dense enough that no interval on the scale is wider than the real gap.
+    /// Without a `gapAngle`, the largest angular space between marks is taken to be the dial's
+    /// gap. Marks must then be dense enough that no interval on the scale is wider than it.
     public func reading(atAngle needleAngle: Double) throws(GaugeCalibrationError) -> GaugeReading {
         guard needleAngle.isFinite else { throw .nonFiniteNumber }
         let scale = try marksClockwiseFromGap()
@@ -44,7 +44,9 @@ extension GaugeCalibration {
     /// Validates the marks and returns them clockwise, starting just after the dial's gap.
     /// Angles are normalized.
     public func marksClockwiseFromGap() throws(GaugeCalibrationError) -> [ScaleMark] {
-        guard marks.allSatisfy({ $0.value.isFinite && $0.angle.isFinite }) else {
+        guard marks.allSatisfy({ $0.value.isFinite && $0.angle.isFinite }),
+              gapAngle?.isFinite ?? true
+        else {
             throw .nonFiniteNumber
         }
         guard marks.count >= 2 else { throw .tooFewMarks(count: marks.count) }
@@ -68,9 +70,15 @@ extension GaugeCalibration {
         // When several gaps are equally large, only a monotonic scale makes sense; two
         // opposite marks fit both ways, so prefer the usual clockwise-increasing dial.
         let largest = gaps.max()!
-        let candidates = gaps.indices
-            .filter { gaps[$0] >= largest - angleTolerance }
-            .map { Array(sorted[$0...] + sorted[..<$0]) }
+        let starts = if let gapAngle {
+            [sorted.indices.min {
+                clockwiseDistance(from: gapAngle, to: sorted[$0].angle)
+                    < clockwiseDistance(from: gapAngle, to: sorted[$1].angle)
+            }!]
+        } else {
+            gaps.indices.filter { gaps[$0] >= largest - angleTolerance }
+        }
+        let candidates = starts.map { Array(sorted[$0...] + sorted[..<$0]) }
         func isOrdered(_ scale: [ScaleMark], by areInOrder: (Double, Double) -> Bool) -> Bool {
             zip(scale, scale.dropFirst()).allSatisfy { areInOrder($0.value, $1.value) }
         }

@@ -80,6 +80,19 @@ import GaugeCore
         try expectValue(5, at: 180, on: calibration([(10, 270), (0, 90)]))
     }
 
+    /// With 2, 4 and 6 missing, the space from 0 to 8 is larger than the real gap.
+    @Test func knownGapOverridesTheLargestSpace() throws {
+        var gauge = calibration([(0, 225), (8, 81), (10, 135)])
+        #expect(throws: GaugeCalibrationError.nonMonotonicValues) { try gauge.reading(atAngle: 0) }
+        gauge.gapAngle = 180
+        try expectValue(5, at: 0, on: gauge)
+        try expectValue(10, at: 150, on: gauge, outOfRange: true)
+        gauge.gapAngle = 100
+        #expect(throws: GaugeCalibrationError.nonMonotonicValues) { try gauge.reading(atAngle: 0) }
+        gauge.gapAngle = .nan
+        #expect(throws: GaugeCalibrationError.nonFiniteNumber) { try gauge.reading(atAngle: 0) }
+    }
+
     @Test func tooFewMarks() {
         #expect(throws: GaugeCalibrationError.tooFewMarks(count: 0)) {
             try calibration([]).reading(atAngle: 0)
