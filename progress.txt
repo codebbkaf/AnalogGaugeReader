@@ -20,6 +20,7 @@
 - Photo files become analysis input only through `UprightImage.decode(_:)` (`GaugeCore`): it applies the EXIF orientation to the pixels and limits the longer side to 3072 px. In the app, `GaugePhoto.image` is already upright; camera photos (US-013) should go the same way.
 - App screens: `ContentView` owns the navigation, photo picker, loading and error state; `HomeView` and `PhotoPreviewView` only get closures. UI text is written directly in Traditional Chinese (development region `zh-Hant`).
 - Driving the simulator: no tap tool is installed, but `xcodegen` is. Make a throwaway project in /tmp with an empty host app and a UI test target, use `XCUIApplication(bundleIdentifier: "com.hyerdesign.seven.dash.AnalogGaugeReader")`, and write `XCUIScreen.main.screenshot()` PNGs straight to /tmp. Use a simulator made with `simctl create` and delete it afterwards.
+- Camera: `CameraService` (actor, all session work) <- `CameraModel` (permission and state) <- `CameraView`. The simulator has no camera, so 拍照 is disabled there. To see the camera screens, change a scratch copy in /tmp (make `isCameraAvailable` true and replace start/capture with a stored photo); the permission prompt and refusal then work for real in the simulator.
 - Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
 ---
 
@@ -199,4 +200,20 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - Screenshots taken in landscape come out in portrait pixels; rotate them before viewing.
   - Swift Testing: a `#require` nested inside another `#require` does not compile ("recursive expansion of macro").
   - Not tested: iCloud-only photos (the "unavailable" message and the loading indicator were not seen), iPad, a real device.
+---
+
+## 2026-12-18 22:20 - US-013 (NOT passed: needs a check on a real iPhone)
+- Added the camera screen: AVFoundation preview with a dashed aiming circle and 請正對錶盤, shutter, permission prompt text, and screens for refused, restricted and failed-to-start. 拍照 is disabled with a reason when there is no camera.
+- **Why `passes` is still false:** the live AVFoundation preview and a photo from a real camera were never observed. The simulator has no camera. An iPhone 15 Pro is paired with this Mac, but nothing was installed or photographed on it: that is the user's phone and was not authorised. What remains is in the story's `notes`; the code does not need to be written again.
+- Verified with the real app in an iPhone 17 / iOS 27.0 simulator (screenshots, portrait and landscape): 拍照 disabled, reason shown, tapping it does nothing and the app keeps running.
+- Verified with a scratch copy whose availability check was forced to true: the system prompt with the Chinese usage text, then 不允許, the explanation, and the button opening Settings (its page was still blank in the screenshot).
+- Verified with a scratch copy with a SUBSTITUTE camera (stored JPEG, EXIF 6; says nothing about AVFoundation): finder layout, capture to the same preview screen with the photo upright, 重新選擇 back to the camera, closing during a capture drops the late photo, capture error twice, start failure then retry, restricted screen.
+- Simulator and unsigned device builds succeeded. Package tests were NOT run: nothing in the package changed.
+- Files changed: AnalogGaugeReader/{CameraService,CameraModel,CameraPreview,CameraView,ContentView,HomeView,GaugePhoto}.swift, AnalogGaugeReader.xcodeproj/project.pbxproj, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - A screenshot found a black title on the black finder although all UI tests passed; `.environment(\.colorScheme)` does not reach the navigation bar, `toolbarColorScheme` does.
+  - `capturePhoto` raises an uncatchable exception without an active connection, so `CameraService` checks for one first.
+  - 重新選擇 goes back to wherever the photo came from (camera or photo library).
+  - The wide-angle camera is used without macro switching, so very small gauges up close may be out of focus; check on a device.
+  - Not tested: rotation of the live preview and of photos, interruptions (phone calls), runtime session errors, iPad.
 ---

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct HomeView: View {
+    let isCameraAvailable: Bool
+    let takePhoto: () -> Void
     let choosePhoto: () -> Void
 
     var body: some View {
@@ -15,12 +17,18 @@ struct HomeView: View {
                     .foregroundStyle(.secondary)
 
                 VStack(spacing: 12) {
-                    // The camera arrives with US-013.
-                    Button {} label: {
+                    Button(action: takePhoto) {
                         Label("拍照", systemImage: "camera").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(true)
+                    .disabled(!isCameraAvailable)
+
+                    if !isCameraAvailable {
+                        Text("這部裝置沒有可用的相機，請改從相簿選取照片。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
 
                     Button(action: choosePhoto) {
                         Label("從相簿選取", systemImage: "photo.on.rectangle")
@@ -39,5 +47,5 @@ struct HomeView: View {
 }
 
 #Preview {
-    NavigationStack { HomeView {} }
+    NavigationStack { HomeView(isCameraAvailable: true, takePhoto: {}, choosePhoto: {}) }
 }

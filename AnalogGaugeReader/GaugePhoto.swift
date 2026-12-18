@@ -30,7 +30,12 @@ extension GaugePhoto {
         guard let data = try? await item.loadTransferable(type: Data.self) else {
             throw PhotoLoadingError.unavailable
         }
-        return GaugePhoto(image: try await decode(data))
+        return try await load(from: data)
+    }
+
+    /// - Parameter data: A photo file. Its EXIF orientation is applied to the pixels.
+    static func load(from data: Data) async throws -> GaugePhoto {
+        GaugePhoto(image: try await decode(data))
     }
 
     @concurrent private nonisolated static func decode(_ data: Data) async throws -> CGImage {

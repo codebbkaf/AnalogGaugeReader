@@ -11,16 +11,32 @@ import SwiftUI
 struct ContentView: View {
     @State private var photo: GaugePhoto?
     @State private var isPickerPresented = false
+    @State private var isCameraPresented = false
+    /// Where 重新選擇 goes back to.
+    @State private var isPhotoFromCamera = false
+    private let isCameraAvailable = CameraService.isCameraAvailable
     /// Set only while the picked photo is being loaded, so the same one can be picked again.
     @State private var pickedItem: PhotosPickerItem?
     @State private var loadingError: PhotoLoadingError?
 
     var body: some View {
         NavigationStack {
-            HomeView { isPickerPresented = true }
-                .navigationDestination(item: $photo) { photo in
-                    PhotoPreviewView(photo: photo) { isPickerPresented = true }
+            HomeView(
+                isCameraAvailable: isCameraAvailable, takePhoto: openCamera,
+                choosePhoto: { isPickerPresented = true }
+            )
+            .navigationDestination(item: $photo) { photo in
+                PhotoPreviewView(photo: photo) {
+                    if isPhotoFromCamera { openCamera() } else { isPickerPresented = true }
                 }
+            }
+        }
+        .fullScreenCover(isPresented: $isCameraPresented) {
+            CameraView { captured in
+                photo = captured
+                isPhotoFromCamera = true
+                isCameraPresented = false
+            }
         }
         .overlay {
             if pickedItem != nil {
@@ -50,6 +66,12 @@ struct ContentView: View {
         }
     }
 
+    private func openCamera() {
+        // Abandons a photo that is still loading, so it cannot replace the new one.
+        pickedItem = nil
+        isCameraPresented = true
+    }
+
     /// Picking another photo cancels this task and starts a new one.
     private func loadPickedItem() async {
         guard let pickedItem else { return }
@@ -61,7 +83,9 @@ struct ContentView: View {
         }
         guard !Task.isCancelled else { return }
         switch result {
-        case .success(let loaded): photo = loaded
+        case .success(let loaded):
+            photo = loaded
+            isPhotoFromCamera = false
         case .failure(let error): loadingError = error as? PhotoLoadingError ?? .unavailable
         }
         self.pickedItem = nil
