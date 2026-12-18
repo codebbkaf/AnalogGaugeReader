@@ -11,6 +11,7 @@
 - View the test set: prefix the package test command with `TEST_RUNNER_GAUGE_FIXTURE_OUTPUT=/tmp/gauge-out`; PNGs are written there and the answers printed.
 - Needle: `NeedleDetector().detect(in: GaugeImage, center:, radius:)` returns `NeedleDetection?` (angle, confidence; under 0.5 means no clear needle). Build `GaugeImage` from an upright `CGImage`; `radius` is a fraction of the image WIDTH.
 - The full package test run takes about 2.5 minutes (unoptimized pixel code); use a 600000 ms timeout, and `-only-testing:GaugeCoreTests/<Suite>` while iterating.
+- In the app, the model folder is `Bundle.main.url(forResource: "Qwen3-VL-2B-Instruct-4bit", withExtension: nil)`. If the set of model files changes, update both `scripts/download_model.sh` and the Input Files of the "Check Model Files" build phase.
 - Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
 ---
 
@@ -91,4 +92,18 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - `GaugeMLX` does not declare the `MLX` product yet (only its tests do). Add it to the target when US-008 needs `MLX.Memory`.
   - The Debug simulator build is universal (arm64 and x86_64); its debug dylib is about 162 MB, before any model.
   - The user's open Xcode changes the tracked `xcschememanagement.plist`; that change was left uncommitted on purpose.
+---
+
+## 2026-12-18 - US-007
+- Added the model folder to Copy Bundle Resources as a folder reference, a "Check Model Files" build phase that runs first, and the increased-memory-limit entitlement (Debug and Release).
+- **App size (sum of file sizes):** Release for device, signed: 1,847,564,933 bytes (1.85 GB). Debug for simulator: 1,965,564,059 bytes (1.97 GB). Both are under 4 GB.
+- Verified: simulator Debug build succeeded, and the bundled model.safetensors and config.json match the pinned SHA-256 values; signed Release device build succeeded and `codesign -d --entitlements -` shows the entitlement; the app installed, launched and was still running after 6 s in the iPhone 18 Pro simulator.
+- Verified in a scratch copy: builds without the model folder, without model.safetensors, and without config.json (incremental, after a good build) each failed with "Model file missing: ... Run scripts/download_model.sh"; restoring the weights made the build succeed.
+- Files changed: AnalogGaugeReader.xcodeproj/project.pbxproj, AnalogGaugeReader/AnalogGaugeReader.entitlements, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - The build check only tests that each file exists and is not empty; SHA-256 is checked by the download script, not on every build.
+  - User script sandboxing is on, so a build phase should declare every file it reads in Input Files. The check loops over that list.
+  - Signed device builds work from the command line on this machine without `-allowProvisioningUpdates`. Nothing was installed on a physical device, and the memory limit's effect there is untested (US-022, US-024).
+  - No app code reads the bundled model yet; loading is US-008.
+  - Each DerivedData folder now holds about 2 GB of model per configuration; delete scratch ones in /tmp.
 ---

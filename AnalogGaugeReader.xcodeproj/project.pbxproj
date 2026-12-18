@@ -9,10 +9,12 @@
 /* Begin PBXBuildFile section */
 		9D926CA030D439F7001D636C /* GaugeCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9D926CA130D439F7001D636C /* GaugeCore */; };
 		9D926CA330D439F7001D636C /* GaugeMLX in Frameworks */ = {isa = PBXBuildFile; productRef = 9D926CA430D439F7001D636C /* GaugeMLX */; };
+		9D926CA530D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CA630D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		9D926C9030D439F6001D636C /* AnalogGaugeReader.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AnalogGaugeReader.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9D926CA630D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Qwen3-VL-2B-Instruct-4bit"; path = "ModelAssets/Qwen3-VL-2B-Instruct-4bit"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -38,6 +40,7 @@
 			isa = PBXGroup;
 			children = (
 				9D926C9230D439F6001D636C /* AnalogGaugeReader */,
+				9D926CA630D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit */,
 				9D926C9130D439F6001D636C /* Products */,
 			);
 			sourceTree = "<group>";
@@ -57,6 +60,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 9D926C9B30D439F7001D636C /* Build configuration list for PBXNativeTarget "AnalogGaugeReader" */;
 			buildPhases = (
+				9D926CA730D439F7001D636C /* Check Model Files */,
 				9D926C8C30D439F6001D636C /* Sources */,
 				9D926C8D30D439F6001D636C /* Frameworks */,
 				9D926C8E30D439F6001D636C /* Resources */,
@@ -116,9 +120,40 @@
 		9D926C8E30D439F6001D636C /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
+				9D926CA530D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit in Resources */,
 			);
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		9D926CA730D439F7001D636C /* Check Model Files */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/added_tokens.json",
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/chat_template.jinja",
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/chat_template.json",
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/config.json",
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/generation_config.json",
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/merges.txt",
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/model.safetensors",
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/model.safetensors.index.json",
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/preprocessor_config.json",
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/special_tokens_map.json",
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/tokenizer.json",
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/tokenizer_config.json",
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/video_preprocessor_config.json",
+				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/vocab.json",
+			);
+			name = "Check Model Files";
+			outputPaths = (
+			);
+			shellPath = /bin/sh;
+			shellScript = "# Input Files lists what the app needs at runtime.\ni=0\nmissing=0\nwhile [ \"$i\" -lt \"$SCRIPT_INPUT_FILE_COUNT\" ]; do\n  eval \"file=\\\"\\$SCRIPT_INPUT_FILE_$i\\\"\"\n  if [ ! -s \"$file\" ]; then\n    echo \"error: Model file missing: $file. Run scripts/download_model.sh, then build again.\"\n    missing=1\n  fi\n  i=$((i + 1))\ndone\nexit $missing\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		9D926C8C30D439F6001D636C /* Sources */ = {
@@ -255,6 +290,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = AnalogGaugeReader/AnalogGaugeReader.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = KU48Y2UB6V;
@@ -287,6 +323,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = AnalogGaugeReader/AnalogGaugeReader.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = KU48Y2UB6V;
