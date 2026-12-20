@@ -20,11 +20,15 @@ enum ReadingMethod: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The technique behind it.
     var detail: String {
         switch self {
-        case .qwen3VL, .qwen35, .smolVLM2: "MLX · 視覺語言模型直接回答讀值"
-        case .gaugelens, .mv2npp: "Core ML · 模型找指針，Apple Vision 讀刻度"
-        case .builtIn: "影像處理找指針，Apple Vision 讀刻度，Qwen3-VL 補缺"
+        case .qwen3VL: "視覺語言模型（MLX，4-bit）：ViT 看圖，Qwen3 語言模型直接回答讀值"
+        case .qwen35: "視覺語言模型（MLX，4-bit）：ViT 看圖，混合注意力語言模型（Gated DeltaNet）直接回答讀值"
+        case .smolVLM2: "視覺語言模型（MLX，16-bit）：SigLIP 看圖，SmolLM2 語言模型直接回答讀值"
+        case .gaugelens: "關鍵點熱圖（Core ML）：ResNet-18 卷積網路找出指針軸心與尖端，刻度由 Apple Vision 文字辨識讀取"
+        case .mv2npp: "YOLO11s-pose（Core ML）：YOLO 物件偵測加關鍵點，找出指針軸心與尖端，刻度由 Apple Vision 文字辨識讀取"
+        case .builtIn: "傳統影像處理（指針部分不用 AI）：放射狀掃描找線條，刻度由 Apple Vision 文字辨識讀取，Qwen3-VL 補缺"
         }
     }
 
