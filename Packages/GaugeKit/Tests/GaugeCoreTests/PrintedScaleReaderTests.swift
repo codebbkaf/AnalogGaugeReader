@@ -136,6 +136,30 @@ private final class FakeModel: DialReading, ScaleDescribing, @unchecked Sendable
         #expect(model.askedForMaximum.isEmpty)
     }
 
+    @Test func readsDivisionsAfterTheLastNumber() async throws {
+        let (gauge, model) = (Self.gauge(0.94), FakeModel(.success(.init(maximum: 9))))
+        let result = reading(try await read(gauge, Self.words(of: gauge, without: [10]), model))
+        #expect(abs(try #require(result).value - 9.4) < 0.1)
+        #expect(result?.isOutOfRange == false)
+    }
+
+    /// A dial indicator: 0 and 100 are the same place, at the top, and some numbers were missed.
+    @Test(arguments: [(85.4, [0, 90]), (96, [90]), (3, [0, 10]), (42, [0, 90])] as [(Double, Set<Double>)])
+    func readsAScaleThatGoesAllTheWayRound(value: Double, missing: Set<Double>) async throws {
+        var gauge = GaugeParameters()
+        gauge.startAngle = 0
+        gauge.sweep = 359.9
+        gauge.scale = GaugeScale(
+            minimum: 0, maximum: 100, majorDivisions: 10, minorDivisions: 10, unit: "")
+        gauge.needleFraction = value / 100
+        let model = FakeModel()
+        let words = Self.words(of: gauge, without: missing.union([100]), and: ["0.01mm", "mm"])
+        let result = reading(try await read(gauge, words, model))
+        #expect(abs(try #require(result).value - value) < 0.5)
+        #expect(result?.unit == "× 0.01 mm" && result?.isOutOfRange == false)
+        #expect(model.askedForMaximum.isEmpty)
+    }
+
     @Test(arguments: [("kPa", ["kPa", "bar"], "kPa"), ("mph", [], ""), ("V", [], "V")])
     func theModelsUnitMustBePossible(
         answer: String, printed: [String], expected: String

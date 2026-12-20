@@ -248,3 +248,14 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - Scales running over the full circle work near 0, but a needle between the last number and 0 can end in manual calibration.
   - Not tested: any of this on an iPhone, memory use while preloading, unevenly spaced scales.
 ---
+
+## 2026-12-21 - Readings that failed on new reference photos (user request, not a story)
+- Scales that go all the way round (dial indicators, 0 at the top): missing numbers between the last and the first are now filled in, and the scale is cut open away from the needle. The unit of such a dial is its division, for example "× 0.01 mm".
+- `NeedleDetector` looks again 1.2 times further out if it is unsure, and accepts that only for the same direction; a needle lying on a number was rejected before.
+- A needle up to 0.6 steps past the last number is read by extrapolation.
+- `GaugeAnalysisModel` logs each result (subsystem `GaugeKit`, category `reading`).
+- Measured on the Mac in Release: all 9 usable reference photos read within 3% of the range of the value read by eye; 48 new images (seed 4242) 46 within 5%, 2 not read, none wrong with high confidence. 124 package tests passed, without `readsDialsOfSyntheticGauges()`. The app builds for iOS; it was not run on an iPhone or in the simulator after this change.
+- **Learnings for future iterations:**
+  - Vision often misses a lone "0" and numbers next to smaller ones ("90" beside "10").
+  - Compare the needle with where the numbers are, not with the fitted angles: they differ by several degrees, and the pipeline uses the former.
+---

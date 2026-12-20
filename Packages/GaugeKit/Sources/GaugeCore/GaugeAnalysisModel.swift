@@ -1,5 +1,6 @@
 import CoreGraphics
 import Observation
+import os
 
 /// Runs one analysis at a time and publishes its progress for the UI.
 @MainActor @Observable
@@ -33,6 +34,7 @@ public final class GaugeAnalysisModel {
         state = .running(calibration == nil ? .loadingModel : .findingNeedle)
         task = Task { [pipeline] in
             await previous?.value
+            let start = ContinuousClock.now
             let result: State
             do {
                 result = .finished(try await pipeline.read(image, calibration: calibration) { stage in
@@ -41,8 +43,37 @@ public final class GaugeAnalysisModel {
             } catch {
                 result = .failed(error)
             }
-            if id == current { state = result }
+            if id == current {
+                Self.log(result, after: ContinuousClock.now - start, image)
+                state = result
+            }
         }
+    }
+
+    private static let logger = Logger(subsystem: "GaugeKit", category: "reading")
+
+    /// Says in the device log what was read, or what was missing.
+    private static func log(_ result: State, after time: Duration, _ image: CGImage) {
+        let text = switch result {
+        case .finished(.reading(let analysis)):
+            """
+            \(analysis.reading.value) \(analysis.reading.unit), confidence \(analysis.confidence), \
+            out of range \(analysis.reading.isOutOfRange), \
+            numbers \(analysis.calibration.marks.map(\.value))
+            """
+        case .finished(.needsCalibration(let partial)):
+            """
+            no reading, \(partial.reason), needle \(partial.needle?.angle ?? -1)° \
+            confidence \(partial.needle?.confidence ?? 0), \
+            numbers \(partial.dial?.labels.map(\.value) ?? [])
+            """
+        case .failed(let error): "failed, \(error)"
+        case .idle, .running: "unfinished"
+        }
+        logger.notice("""
+            Gauge \(image.width)x\(image.height) in \(time, privacy: .public): \
+            \(text, privacy: .public)
+            """)
     }
 
     /// Returns to `idle` at once. Whatever the cancelled analysis still delivers is dropped.

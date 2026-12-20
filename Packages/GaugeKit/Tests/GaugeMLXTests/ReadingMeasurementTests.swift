@@ -17,7 +17,8 @@ extension VisionModelIntegrationTests {
         // Part of the file name, value, full scale.
         let photos: [(name: String, value: Double, range: Double)] = [
             ("10.09.29", 85, 180), ("10.10.20", 99, 120), ("10.11.08", 0, 100),
-            ("10.11.15", 123.5, 300),
+            ("10.11.15", 123.5, 300), ("12.25.20", 85.5, 100), ("12.25.49", 23.7, 80),
+            ("12.26.20", 41.4, 45), ("12.26.31", 39.8, 50), ("12.26.39", 7900, 20000),
         ]
         let service = VisionModelService(modelDirectory: modelDirectory)
         let pipeline = GaugeReadingPipeline(

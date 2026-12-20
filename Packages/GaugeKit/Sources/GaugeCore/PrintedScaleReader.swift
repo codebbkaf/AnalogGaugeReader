@@ -70,7 +70,7 @@ public struct PrintedScaleReader: DialReading {
 
         let printed = Self.units(in: words)
         let others = scales.dropFirst()
-        dial.unit = others.lazy
+        dial.unit = Self.graduation(in: words) ?? others.lazy
             .compactMap { PairedUnits.unit(of: scale, besides: $0, printed: printed) }.first
             ?? (printed.count == 1 && others.isEmpty ? printed.first : nil)
 
@@ -78,7 +78,13 @@ public struct PrintedScaleReader: DialReading {
         let needle = NeedleDetector().detect(
             in: pixels, center: NormalizedPoint(x: center.x / width, y: center.y / height),
             radius: radius / width)
-        let beyond = needle.flatMap { scale.stepsBeyondNumbers(ofNeedleAt: $0.angle) }
+        var beyond = needle.flatMap { scale.stepsBeyondNumbers(ofNeedleAt: $0.angle) }
+        if let needle, let end = scale.fullTurn {
+            // There is no end to look for, only numbers missing between the last and the first.
+            dial.labels = scale.closed(at: end, around: needle.angle)
+                .map { scale.label($0.value, at: $0.angle, width, height) }
+            beyond = nil
+        }
         let side = beyond?.side
         // A needle at rest is often a little outside the scale. Further out, it is more likely
         // that a number was missed, so then an end has to be a number beyond the needle.
@@ -117,7 +123,24 @@ public struct PrintedScaleReader: DialReading {
             dial.maximum = value
             if value > last.value { dial.labels.append(scale.label(value, width, height)) }
         }
+        // Some scales go on for a few divisions after their last number. Even spacing gives the
+        // value there, whether or not a number was missed.
+        if let beyond, beyond.side == .above, dial.maximum == nil, beyond.steps < 0.6 {
+            let next = last.value + scale.step
+            if abs(scale.slope) * (next - first.value) < ReadingThresholds.maximumSweep {
+                dial.labels.append(scale.label(next, width, height))
+            }
+        }
         return dial
+    }
+
+    /// The value of one division, such as "0.01 mm" on a dial indicator. Its numbers count
+    /// divisions, so taking "mm" for their unit would be wrong by a factor of 100.
+    private static func graduation(in words: [PrintedText]) -> String? {
+        words.lazy.compactMap { word in
+            word.text.replacing(",", with: ".").wholeMatch(of: /(0\.0*[125])\s*mm/.ignoresCase())
+                .map { "× \($0.1) mm" }
+        }.first
     }
 
     /// Units that are certainly printed on the dial.
@@ -146,8 +169,9 @@ extension CircularScale {
     ) -> (side: Side, steps: Double)? {
         guard let first = numbers.first, let last = numbers.last else { return nil }
         let direction = slope < 0 ? -1.0 : 1.0
-        let start = self.angle(of: first.value)
-        let sweep = direction * (self.angle(of: last.value) - start)
+        // Where the numbers are, not where they should be, because the reading uses that too.
+        let start = position(of: first)
+        let sweep = GaugeAngle.normalized(direction * (position(of: last) - start))
         let offset = GaugeAngle.normalized(direction * (angle - start))
         guard offset > sweep else { return nil }
         let (above, below) = (offset - sweep, 360 - offset)
@@ -168,8 +192,66 @@ extension CircularScale {
             && abs(slope) * range <= 361
     }
 
+    /// The value that shares its place with 0 if the scale goes all the way round, as on a dial
+    /// indicator. Such a scale has 0 at the top, where others have numbers from their middle.
+    fileprivate var fullTurn: Double? {
+        guard let first = numbers.first, let last = numbers.last, first.value >= 0, step > 0,
+              abs(zero.remainder(dividingBy: 360)) < 30 else { return nil }
+        let turn = 360 / abs(slope)
+        let power = pow(10, (log10(turn) - 0.1).rounded(.down))
+        return [1, 2, 5, 10].map { $0 * power }.first { end in
+            let steps = end / step
+            return abs(turn / end - 1) < 0.06 && end > last.value
+                && abs(steps - steps.rounded()) < 0.01
+        }
+    }
+
+    /// The numbers of a scale that goes all the way round, with the missing ones between the
+    /// last and the first put in, and cut open on the side away from the needle.
+    fileprivate func closed(at end: Double, around needle: Double) -> [(value: Double, angle: Double)] {
+        guard let first = numbers.first, let last = numbers.last else { return [] }
+        let (start, stop) = (position(of: last), position(of: first))
+        let direction = slope < 0 ? -1.0 : 1.0
+        let space = GaugeAngle.normalized(direction * (stop - start))
+        let range = end - last.value + first.value
+        let count = Int((range / step).rounded())
+        // Includes both the last number and, one turn later, the first.
+        let filled = (0...count).map { index in
+            let fraction = Double(index) / Double(count)
+            return (value: last.value + fraction * range, angle: start + direction * fraction * space)
+        }
+        let known = numbers.map { (value: $0.value, angle: position(of: $0)) }
+
+        let offset = GaugeAngle.normalized(direction * (needle - start))
+        let isInUpperHalf = if offset <= space {
+            last.value + offset / space * range <= end
+        } else {
+            GaugeAngle.normalized(direction * (needle - zero)) > 180
+        }
+        // A scale has to have a gap, so what is near the cut is left out.
+        let reach = end * ReadingThresholds.maximumSweep / 360
+        let margin = step / 2
+        if isInUpperHalf {
+            return known.dropLast().filter { $0.value > end - reach }
+                + filled.filter { $0.value < end + margin }
+        }
+        return filled.map { (value: $0.value - end, angle: $0.angle) }.filter { $0.value > -margin }
+            + known.dropFirst().filter { $0.value < reach }
+    }
+
+    /// Direction from the centre in which a number was found.
+    private func position(of number: PrintedNumber) -> Double {
+        atan2(number.x - x, y - number.y) * 180 / .pi
+    }
+
     fileprivate func label(_ value: Double, _ width: Double, _ height: Double) -> ScaleLabel {
-        let radians = angle(of: value) * .pi / 180
+        label(value, at: angle(of: value), width, height)
+    }
+
+    fileprivate func label(
+        _ value: Double, at angle: Double, _ width: Double, _ height: Double
+    ) -> ScaleLabel {
+        let radians = angle * .pi / 180
         return ScaleLabel(
             value: value,
             position: NormalizedPoint(

@@ -30,6 +30,20 @@ public struct NeedleDetector: Sendable {
     public func detect(
         in image: GaugeImage, center: NormalizedPoint, radius: Double
     ) -> NeedleDetection? {
+        let needle = search(image, center: center, radius: radius)
+        guard let needle, needle.confidence < ReadingThresholds.minimumNeedle else { return needle }
+        // A number under the needle interrupts it. Looking a little further out helps then, and
+        // finding the same direction again makes a mistake unlikely.
+        guard let wider = search(image, center: center, radius: 1.2 * radius),
+              wider.confidence > needle.confidence,
+              abs((wider.angle - needle.angle).remainder(dividingBy: 360)) < 2
+        else { return needle }
+        return wider
+    }
+
+    private func search(
+        _ image: GaugeImage, center: NormalizedPoint, radius: Double
+    ) -> NeedleDetection? {
         guard let dial = DialPatch(image, center: center, radius: radius) else { return nil }
 
         let candidates = (0..<360).map { bestLine(degrees: Double($0), in: dial) }
