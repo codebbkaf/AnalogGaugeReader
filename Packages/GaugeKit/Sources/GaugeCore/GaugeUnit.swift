@@ -20,6 +20,9 @@ public enum GaugeUnit {
     /// The project's spellings of the units it knows.
     static let known = Set(spellings.values)
 
+    /// - Parameter unit: Must be normalized.
+    public static func isKnown(_ unit: String) -> Bool { known.contains(unit) }
+
     /// Keys are lowercase, without spaces or "^".
     private static let spellings: [String: String] = [
         "bar": "bar", "bars": "bar",

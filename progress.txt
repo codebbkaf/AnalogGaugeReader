@@ -24,7 +24,10 @@
 - Reading path since 2026-12-20: `PrintedScaleReader` (`GaugeCore`) finds the numbers with `TextFinder` (Vision), solves centre and scale with `CircularScale`, and asks the model (`ScaleDescribing`) only for a missing unit or scale end; `MLXDialReader.readDial` is the slow fallback. Do not ask the model for positions: it is slow and they are wrong.
 - NEVER measure speed in Debug: MLX is about 7.5 times slower there. The shared app scheme runs Release. Package tests in Release: add `-configuration Release ENABLE_TESTABILITY=YES -derivedDataPath /tmp/gk-Release`. SwiftUI previews need Debug.
 - Accuracy of the whole reading: `measuresReadings()` with `TEST_RUNNER_GAUGE_READING_IMAGES=development|standard|<seed>`. The user's photos are in the untracked `reference/` folder; `readsReferencePhotos()` reads them if present.
-- Analysis in the app: `GaugeAnalysisModel` (`GaugeCore`, `@MainActor @Observable`) runs one analysis at a time; `ContentView` owns the single instance, `AnalysisView` shows its state. `DialReaders.make()` gives the MLX reader on a device and `StubDialReader` in the simulator; the stub always claims a centred 0-10 bar dial, and the environment variable `GAUGE_STUB=error|empty` shows the failure screens.
+- Analysis in the app: `MethodComparisonModel` (`GaugeCore`) runs the chosen `GaugeReadingMethod`s one after another and releases each before the next; `ComparisonView` shows the results. The list of methods is the enum `ReadingMethod` in the app. MLX methods are stubs in the simulator (`GAUGE_STUB=error|unclear`), the Core ML ones and the built-in one are real there. `GaugeAnalysisModel` is not used by the app at present.
+- Needle finders implement `NeedleFinding`; give `GaugeReadingPipeline` and `PrintedScaleReader` the same one. `scripts/convert_needle_models.sh` makes the Core ML ones (ONNX -> PyTorch -> Core ML, pinned versions; torch must stay at 2.7 for coremltools 9).
+- A new bundled model folder needs: PBXBuildFile, PBXFileReference, main group, Resources phase, and its files in the inputPaths of "Check Model Files".
+- Compare all methods on `reference/`: run `comparesMethodsOnReferencePhotos()` with `TEST_RUNNER_GAUGE_COMPARISON=1`.
 - Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
 ---
 
@@ -258,4 +261,15 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
 - **Learnings for future iterations:**
   - Vision often misses a lone "0" and numbers next to smaller ones ("90" beside "10").
   - Compare the needle with where the numbers are, not with the fitted angles: they differ by several degrees, and the pipeline uses the former.
+---
+
+## 2026-12-21 - US-025
+- The user can choose among six methods; they run in order and every result is shown. Added Qwen3.5-0.8B-4bit and SmolVLM2-500M (both straight from mlx-community) and the Core ML conversions of gaugelens and mv2npp-gauge-pose.
+- Verified: package tests pass (without `readsDialsOfSyntheticGauges()`); all methods ran on 11 reference photos on the Mac; UI tests in a temporary simulator (all methods, selection kept after a restart, none selected, errors, cancel, landscape); device Release build. NOT run on an iPhone.
+- Files changed: scripts/, Packages/GaugeKit/, AnalogGaugeReader/{ReadingMethod,MethodSelection,ComparisonView,ContentView,PhotoPreviewView}.swift (AnalysisView and DialReaders removed), project.pbxproj, prd.json
+- **Learnings for future iterations:**
+  - The vision models read poorly when asked directly; two other prompts were not better.
+  - mv2npp is unstable on small photos: how a 353-pixel photo is enlarged moves its needle between 29 and 59 degrees, in the original ONNX model too.
+  - GaugePose must stay 32-bit: 16 bits moved its points by up to 7 pixels. Its file names the AGPL-3.0 license.
+  - The app is 3.3 GB; the App Store limit is 4 GB uncompressed.
 ---

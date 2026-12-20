@@ -32,15 +32,28 @@ public struct PrintedScaleReader: DialReading {
     public typealias Model = DialReading & ScaleDescribing
 
     private let model: any Model
+    private let needleFinder: any NeedleFinding
     private let findWords: @Sendable (CGImage) async throws -> [PrintedText]
 
     public init(model: any Model) {
         self.init(model: model, findWords: TextFinder.words)
     }
 
+    /// Reads only what is printed clearly: what needs the vision model stays unknown.
+    ///
+    /// - Parameter needleFinder: Should be the one that the pipeline uses, because where the
+    ///   needle is decides which end of the scale matters.
+    public init(withoutModel needleFinder: any NeedleFinding) {
+        self.init(model: NoModel(), needleFinder: needleFinder, findWords: TextFinder.words)
+    }
+
     /// For tests, with any source of text.
-    init(model: any Model, findWords: @escaping @Sendable (CGImage) async throws -> [PrintedText]) {
+    init(
+        model: any Model, needleFinder: any NeedleFinding = NeedleDetector(),
+        findWords: @escaping @Sendable (CGImage) async throws -> [PrintedText]
+    ) {
         self.model = model
+        self.needleFinder = needleFinder
         self.findWords = findWords
     }
 
@@ -53,7 +66,7 @@ public struct PrintedScaleReader: DialReading {
         let scales = CircularScale.find(
             in: numbers, width: Double(image.width), height: Double(image.height))
         guard let scale = scales.first, let first = scale.numbers.first,
-              let last = scale.numbers.last, let pixels = GaugeImage(image)
+              let last = scale.numbers.last
         else { return try await model.readDial(in: image) }
 
         let center = DialCenter.find(in: image, near: scale) ?? (scale.x, scale.y)
@@ -75,8 +88,8 @@ public struct PrintedScaleReader: DialReading {
             ?? (printed.count == 1 && others.isEmpty ? printed.first : nil)
 
         // A needle beyond the numbers that were found needs to know where the scale ends.
-        let needle = NeedleDetector().detect(
-            in: pixels, center: NormalizedPoint(x: center.x / width, y: center.y / height),
+        let needle = try await needleFinder.findNeedle(
+            in: image, center: NormalizedPoint(x: center.x / width, y: center.y / height),
             radius: radius / width)
         var beyond = needle.flatMap { scale.stepsBeyondNumbers(ofNeedleAt: $0.angle) }
         if let needle, let end = scale.fullTurn {
@@ -157,6 +170,14 @@ public struct PrintedScaleReader: DialReading {
             return GaugeUnit.known.contains(unit) ? unit : nil
         })
     }
+}
+
+private struct NoModel: DialReading, ScaleDescribing {
+    func readDial(in image: CGImage) async throws -> DialObservation { DialObservation() }
+
+    func describeScale(
+        with numbers: [Double], needsMaximum: Bool, in image: CGImage
+    ) async throws -> ScaleDescription { ScaleDescription() }
 }
 
 extension CircularScale {

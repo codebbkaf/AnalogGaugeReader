@@ -24,7 +24,7 @@ public enum VisionModelError: LocalizedError, Equatable {
     }
 }
 
-/// Runs the Qwen3-VL model from a local folder. It never downloads anything.
+/// Runs a vision model, such as Qwen3-VL, from a local folder. It never downloads anything.
 ///
 /// Does not work in the iOS Simulator, which lacks the Metal features MLX needs.
 public actor VisionModelService {
@@ -55,8 +55,8 @@ public actor VisionModelService {
 
     /// Every file that loading needs, as downloaded by `scripts/download_model.sh`.
     static let requiredFiles = [
-        "chat_template.jinja", "config.json", "generation_config.json", "model.safetensors",
-        "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json",
+        "config.json", "model.safetensors", "preprocessor_config.json", "tokenizer.json",
+        "tokenizer_config.json",
     ]
 
     private let modelDirectory: URL

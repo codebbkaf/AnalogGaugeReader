@@ -10,11 +10,17 @@
 		9D926CA030D439F7001D636C /* GaugeCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9D926CA130D439F7001D636C /* GaugeCore */; };
 		9D926CA330D439F7001D636C /* GaugeMLX in Frameworks */ = {isa = PBXBuildFile; productRef = 9D926CA430D439F7001D636C /* GaugeMLX */; };
 		9D926CA530D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CA630D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit */; };
+		9D926CA930D439F7001D636C /* Qwen3.5-0.8B-4bit in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CA830D439F7001D636C /* Qwen3.5-0.8B-4bit */; };
+		9D926CAB30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CAA30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx */; };
+		9D926CAD30D439F7001D636C /* NeedleModels in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CAC30D439F7001D636C /* NeedleModels */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		9D926C9030D439F6001D636C /* AnalogGaugeReader.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AnalogGaugeReader.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9D926CA630D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Qwen3-VL-2B-Instruct-4bit"; path = "ModelAssets/Qwen3-VL-2B-Instruct-4bit"; sourceTree = "<group>"; };
+		9D926CA830D439F7001D636C /* Qwen3.5-0.8B-4bit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Qwen3.5-0.8B-4bit"; path = "ModelAssets/Qwen3.5-0.8B-4bit"; sourceTree = "<group>"; };
+		9D926CAA30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "SmolVLM2-500M-Video-Instruct-mlx"; path = "ModelAssets/SmolVLM2-500M-Video-Instruct-mlx"; sourceTree = "<group>"; };
+		9D926CAC30D439F7001D636C /* NeedleModels */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "NeedleModels"; path = "ModelAssets/NeedleModels"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -41,6 +47,9 @@
 			children = (
 				9D926C9230D439F6001D636C /* AnalogGaugeReader */,
 				9D926CA630D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit */,
+				9D926CA830D439F7001D636C /* Qwen3.5-0.8B-4bit */,
+				9D926CAA30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx */,
+				9D926CAC30D439F7001D636C /* NeedleModels */,
 				9D926C9130D439F6001D636C /* Products */,
 			);
 			sourceTree = "<group>";
@@ -121,6 +130,9 @@
 			isa = PBXResourcesBuildPhase;
 			files = (
 				9D926CA530D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit in Resources */,
+				9D926CA930D439F7001D636C /* Qwen3.5-0.8B-4bit in Resources */,
+				9D926CAB30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx in Resources */,
+				9D926CAD30D439F7001D636C /* NeedleModels in Resources */,
 			);
 		};
 /* End PBXResourcesBuildPhase section */
@@ -146,12 +158,42 @@
 				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/tokenizer_config.json",
 				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/video_preprocessor_config.json",
 				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/vocab.json",
+				"$(SRCROOT)/ModelAssets/Qwen3.5-0.8B-4bit/chat_template.jinja",
+				"$(SRCROOT)/ModelAssets/Qwen3.5-0.8B-4bit/config.json",
+				"$(SRCROOT)/ModelAssets/Qwen3.5-0.8B-4bit/model.safetensors",
+				"$(SRCROOT)/ModelAssets/Qwen3.5-0.8B-4bit/model.safetensors.index.json",
+				"$(SRCROOT)/ModelAssets/Qwen3.5-0.8B-4bit/preprocessor_config.json",
+				"$(SRCROOT)/ModelAssets/Qwen3.5-0.8B-4bit/processor_config.json",
+				"$(SRCROOT)/ModelAssets/Qwen3.5-0.8B-4bit/tokenizer.json",
+				"$(SRCROOT)/ModelAssets/Qwen3.5-0.8B-4bit/tokenizer_config.json",
+				"$(SRCROOT)/ModelAssets/Qwen3.5-0.8B-4bit/video_preprocessor_config.json",
+				"$(SRCROOT)/ModelAssets/Qwen3.5-0.8B-4bit/vocab.json",
+				"$(SRCROOT)/ModelAssets/SmolVLM2-500M-Video-Instruct-mlx/added_tokens.json",
+				"$(SRCROOT)/ModelAssets/SmolVLM2-500M-Video-Instruct-mlx/chat_template.json",
+				"$(SRCROOT)/ModelAssets/SmolVLM2-500M-Video-Instruct-mlx/config.json",
+				"$(SRCROOT)/ModelAssets/SmolVLM2-500M-Video-Instruct-mlx/merges.txt",
+				"$(SRCROOT)/ModelAssets/SmolVLM2-500M-Video-Instruct-mlx/model.safetensors",
+				"$(SRCROOT)/ModelAssets/SmolVLM2-500M-Video-Instruct-mlx/model.safetensors.index.json",
+				"$(SRCROOT)/ModelAssets/SmolVLM2-500M-Video-Instruct-mlx/preprocessor_config.json",
+				"$(SRCROOT)/ModelAssets/SmolVLM2-500M-Video-Instruct-mlx/processor_config.json",
+				"$(SRCROOT)/ModelAssets/SmolVLM2-500M-Video-Instruct-mlx/special_tokens_map.json",
+				"$(SRCROOT)/ModelAssets/SmolVLM2-500M-Video-Instruct-mlx/tokenizer.json",
+				"$(SRCROOT)/ModelAssets/SmolVLM2-500M-Video-Instruct-mlx/tokenizer_config.json",
+				"$(SRCROOT)/ModelAssets/SmolVLM2-500M-Video-Instruct-mlx/vocab.json",
+				"$(SRCROOT)/ModelAssets/NeedleModels/GaugelensPoints.mlmodelc/coremldata.bin",
+				"$(SRCROOT)/ModelAssets/NeedleModels/GaugelensPoints.mlmodelc/model.mil",
+				"$(SRCROOT)/ModelAssets/NeedleModels/GaugelensPoints.mlmodelc/weights/weight.bin",
+				"$(SRCROOT)/ModelAssets/NeedleModels/GaugePose.mlmodelc/coremldata.bin",
+				"$(SRCROOT)/ModelAssets/NeedleModels/GaugePose.mlmodelc/model.mil",
+				"$(SRCROOT)/ModelAssets/NeedleModels/GaugePose.mlmodelc/weights/weight.bin",
+				"$(SRCROOT)/ModelAssets/NeedleModels/NOTICE.txt",
+				"$(SRCROOT)/ModelAssets/NeedleModels/GaugelensPoints-LICENSE.txt",
 			);
 			name = "Check Model Files";
 			outputPaths = (
 			);
 			shellPath = /bin/sh;
-			shellScript = "# Input Files lists what the app needs at runtime.\ni=0\nmissing=0\nwhile [ \"$i\" -lt \"$SCRIPT_INPUT_FILE_COUNT\" ]; do\n  eval \"file=\\\"\\$SCRIPT_INPUT_FILE_$i\\\"\"\n  if [ ! -s \"$file\" ]; then\n    echo \"error: Model file missing: $file. Run scripts/download_model.sh, then build again.\"\n    missing=1\n  fi\n  i=$((i + 1))\ndone\nexit $missing\n";
+			shellScript = "# Input Files lists what the app needs at runtime.\ni=0\nmissing=0\nwhile [ \"$i\" -lt \"$SCRIPT_INPUT_FILE_COUNT\" ]; do\n  eval \"file=\\\"\\$SCRIPT_INPUT_FILE_$i\\\"\"\n  if [ ! -s \"$file\" ]; then\n    echo \"error: Model file missing: $file. Run scripts/download_model.sh and scripts/convert_needle_models.sh, then build again.\"\n    missing=1\n  fi\n  i=$((i + 1))\ndone\nexit $missing\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

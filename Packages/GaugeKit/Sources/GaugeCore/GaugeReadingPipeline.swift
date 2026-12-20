@@ -76,10 +76,18 @@ public enum GaugeReadingStage: Int, Sendable, Hashable, CaseIterable, Comparable
 /// Reads a gauge: dial, calibration, needle, value.
 public struct GaugeReadingPipeline: Sendable {
     private let reader: any DialReading
-    private let detector = NeedleDetector()
+    private let needleFinder: any NeedleFinding
+    private let minimumNeedle: Double
 
-    public init(reader: any DialReading) {
+    /// - Parameter acceptsUnclearNeedle: Gives a reading with low confidence where there would
+    ///   otherwise be none, which is useful for comparing needle finders.
+    public init(
+        reader: any DialReading, needleFinder: any NeedleFinding = NeedleDetector(),
+        acceptsUnclearNeedle: Bool = false
+    ) {
         self.reader = reader
+        self.needleFinder = needleFinder
+        minimumNeedle = acceptsUnclearNeedle ? 0.1 : ReadingThresholds.minimumNeedle
     }
 
     /// - Parameters:
@@ -96,8 +104,8 @@ public struct GaugeReadingPipeline: Sendable {
         if let calibration {
             _ = try calibration.marksClockwiseFromGap()
             onStage(.findingNeedle)
-            let needle = try detectNeedle(in: image, calibration)
-            guard let needle, needle.confidence >= ReadingThresholds.minimumNeedle else {
+            let needle = try await findNeedle(in: image, calibration)
+            guard let needle, needle.confidence >= minimumNeedle else {
                 return .needsCalibration(PartialGaugeAnalysis(
                     reason: .needleNotFound, calibration: calibration, needle: needle))
             }
@@ -119,7 +127,7 @@ public struct GaugeReadingPipeline: Sendable {
         else {
             return .needsCalibration(PartialGaugeAnalysis(reason: .dialNotFound, dial: dial))
         }
-        let needle = try detectNeedle(in: image, calibration)
+        let needle = try await findNeedle(in: image, calibration)
         func partial(_ reason: PartialGaugeAnalysis.Reason) -> GaugeReadingOutcome {
             .needsCalibration(PartialGaugeAnalysis(
                 reason: reason, calibration: calibration, needle: needle, dial: dial))
@@ -133,7 +141,7 @@ public struct GaugeReadingPipeline: Sendable {
         calibration.marks = fit.marks
         calibration.gapAngle = fit.gapAngle
 
-        guard let needle, needle.confidence >= ReadingThresholds.minimumNeedle else {
+        guard let needle, needle.confidence >= minimumNeedle else {
             return partial(.needleNotFound)
         }
         let reading = try calibration.reading(atAngle: needle.angle)
@@ -149,12 +157,11 @@ public struct GaugeReadingPipeline: Sendable {
             calibration: calibration, needle: needle, dial: dial))
     }
 
-    private func detectNeedle(
+    private func findNeedle(
         in image: CGImage, _ calibration: GaugeCalibration
-    ) throws -> NeedleDetection? {
-        guard let pixels = GaugeImage(image) else { throw GaugeReadingError.unreadableImage }
-        let needle = detector.detect(
-            in: pixels, center: calibration.center, radius: calibration.radius)
+    ) async throws -> NeedleDetection? {
+        let needle = try await needleFinder.findNeedle(
+            in: image, center: calibration.center, radius: calibration.radius)
         try Task.checkCancellation()
         return needle
     }

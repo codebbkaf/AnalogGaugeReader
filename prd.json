@@ -249,7 +249,7 @@
       ],
       "priority": 14,
       "passes": false,
-      "notes": ""
+      "notes": "畫面現在是 ComparisonView，列出各種做法的結果（US-025）；舊的 AnalysisView 已移除。疊圖需要 GaugeAnalysis：MethodOutcome 目前只保留數值，GaugeAnalysisModel 仍在 GaugeCore 但 App 沒有使用。"
     },
     {
       "id": "US-016",
@@ -375,7 +375,7 @@
       ],
       "priority": 21,
       "passes": false,
-      "notes": "模型現在由 PhotoPreviewView 呼叫 DialReaders.warmUpModel() 預先載入，以縮短等待。記憶體不足時要略過預先載入；進入背景時也要取消，因為 iOS 不允許背景使用 GPU。"
+      "notes": "App 現在用 MethodComparisonModel 依序執行各種做法，一次只載入一個模型，用完即釋放，不再預先載入。進入背景時要取消，因為 iOS 不允許背景使用 GPU。"
     },
     {
       "id": "US-023",
@@ -427,6 +427,22 @@
       "priority": 24,
       "passes": false,
       "notes": ""
+    },
+    {
+      "id": "US-025",
+      "title": "選擇與比較多種辨識做法",
+      "description": "As a user, I want to choose several recognition methods and see what each one reads so that I can compare them.",
+      "acceptanceCriteria": [
+        "可選擇 Qwen3-VL 2B、Qwen3.5 0.8B、SmolVLM2 500M、gaugelens、mv2npp-gauge-pose 與內建演算法，選擇會被記住",
+        "辨識時依序執行所選做法，一次只載入一個模型",
+        "顯示每種做法的讀值、單位、時間與失敗原因；一種失敗不影響其他",
+        "可取消與重新辨識",
+        "Typecheck passes",
+        "Tests pass"
+      ],
+      "priority": 25,
+      "passes": true,
+      "notes": "已在 Mac 與模擬器驗證；尚未在 iPhone 上驗證（記憶體與速度），請於 US-024 一併確認。mv2npp 的授權（AGPL-3.0）在發布 App 前必須釐清。"
     }
   ]
 }

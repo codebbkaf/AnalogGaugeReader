@@ -11,8 +11,8 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var photo: GaugePhoto?
-    /// Kept for the life of the app, so the model is loaded only once.
-    @State private var analysis = GaugeAnalysisModel(reader: DialReaders.make())
+    /// Kept for the life of the app, so that a new run waits until the old one has stopped.
+    @State private var comparison = MethodComparisonModel()
     @State private var isPickerPresented = false
     @State private var isCameraPresented = false
     /// Where 重新選擇 goes back to.
@@ -29,7 +29,7 @@ struct ContentView: View {
                 choosePhoto: { isPickerPresented = true }
             )
             .navigationDestination(item: $photo) { photo in
-                PhotoPreviewView(photo: photo, analysis: analysis) {
+                PhotoPreviewView(photo: photo, comparison: comparison) {
                     if isPhotoFromCamera { openCamera() } else { isPickerPresented = true }
                 }
             }

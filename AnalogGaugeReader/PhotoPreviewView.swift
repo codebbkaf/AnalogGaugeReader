@@ -3,9 +3,11 @@ import SwiftUI
 
 struct PhotoPreviewView: View {
     let photo: GaugePhoto
-    let analysis: GaugeAnalysisModel
+    let comparison: MethodComparisonModel
     let chooseAnother: () -> Void
     @State private var isAnalyzing = false
+    @State private var isChoosingMethods = false
+    @AppStorage(MethodSelection.storageKey) private var selection = MethodSelection.all
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
@@ -19,10 +21,16 @@ struct PhotoPreviewView: View {
                 let layout = verticalSizeClass == .compact
                     ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
                 layout {
+                    Button { isChoosingMethods = true } label: {
+                        Text("辨識做法：已選 \(selection.methods.count) 種").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+
                     Button { isAnalyzing = true } label: {
-                        Text("開始分析").frame(maxWidth: .infinity)
+                        Text("開始辨識").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(selection.methods.isEmpty)
 
                     Button(action: chooseAnother) {
                         Text("重新選擇").frame(maxWidth: .infinity)
@@ -33,9 +41,9 @@ struct PhotoPreviewView: View {
                 .frame(maxWidth: 480)
                 .padding()
             }
-            .task(id: photo) { await DialReaders.warmUpModel() }
+            .sheet(isPresented: $isChoosingMethods) { MethodSelectionView() }
             .navigationDestination(isPresented: $isAnalyzing) {
-                AnalysisView(photo: photo, model: analysis)
+                ComparisonView(photo: photo, methods: selection.methods, model: comparison)
             }
             .navigationTitle("預覽")
             .navigationBarTitleDisplayMode(.inline)
