@@ -141,8 +141,6 @@
 		9D926CA730D439F7001D636C /* Check Model Files */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
-			files = (
-			);
 			inputPaths = (
 				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/added_tokens.json",
 				"$(SRCROOT)/ModelAssets/Qwen3-VL-2B-Instruct-4bit/chat_template.jinja",
@@ -190,10 +188,22 @@
 				"$(SRCROOT)/ModelAssets/NeedleModels/GaugelensPoints-LICENSE.txt",
 			);
 			name = "Check Model Files";
-			outputPaths = (
-			);
 			shellPath = /bin/sh;
-			shellScript = "# Input Files lists what the app needs at runtime.\ni=0\nmissing=0\nwhile [ \"$i\" -lt \"$SCRIPT_INPUT_FILE_COUNT\" ]; do\n  eval \"file=\\\"\\$SCRIPT_INPUT_FILE_$i\\\"\"\n  if [ ! -s \"$file\" ]; then\n    echo \"error: Model file missing: $file. Run scripts/download_model.sh and scripts/convert_needle_models.sh, then build again.\"\n    missing=1\n  fi\n  i=$((i + 1))\ndone\nexit $missing\n";
+			shellScript = (
+				"# Input Files lists what the app needs at runtime.",
+				"i=0",
+				"missing=0",
+				"while [ \"$i\" -lt \"$SCRIPT_INPUT_FILE_COUNT\" ]; do",
+				"  eval \"file=\\\"\\$SCRIPT_INPUT_FILE_$i\\\"\"",
+				"  if [ ! -s \"$file\" ]; then",
+				"    echo \"error: Model file missing: $file. Run scripts/download_model.sh and scripts/convert_needle_models.sh, then build again.\"",
+				"    missing=1",
+				"  fi",
+				"  i=$((i + 1))",
+				"done",
+				"exit $missing",
+				"",
+			);
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -344,6 +354,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -378,6 +389,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
