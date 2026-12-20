@@ -35,7 +35,7 @@ struct MethodSelectionView: View {
                     ForEach(ReadingMethod.allCases) { method in
                         Toggle(isOn: $selection[method]) {
                             Text(method.name)
-                            Text(method.detail)
+                            Text("\(method.detail)\n\(method.resources)")
                         }
                     }
                 } footer: {

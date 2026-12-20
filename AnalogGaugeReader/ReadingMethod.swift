@@ -28,6 +28,19 @@ enum ReadingMethod: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Peak memory while reading a 3072-pixel photo, measured on a Mac with everything that the
+    /// method loads, and the size of its model files.
+    var resources: String {
+        switch self {
+        case .qwen3VL: "記憶體約 3.2 GB · 模型 1.8 GB"
+        case .qwen35: "記憶體約 2.2 GB · 模型 650 MB"
+        case .smolVLM2: "記憶體約 2.1 GB · 模型 1.0 GB"
+        case .gaugelens: "記憶體約 0.3 GB · 模型 31 MB"
+        case .mv2npp: "記憶體約 0.4 GB · 模型 39 MB"
+        case .builtIn: "記憶體約 2.9 GB · 與 Qwen3-VL 共用 1.8 GB 模型"
+        }
+    }
+
     /// MLX cannot run in the simulator, so these methods only show invented answers there.
     var isDemo: Bool {
         #if targetEnvironment(simulator)
