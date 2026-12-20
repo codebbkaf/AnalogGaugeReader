@@ -184,9 +184,9 @@ extension GaugeCalibration {
 }
 
 extension DialObservation {
-    /// Whether no number that was read lies beyond this one, on one side or the other.
+    /// Whether the scale is known to stop at this value, on one side or the other.
     fileprivate func isEndOfScale(_ value: Double) -> Bool {
         let values = labels.map(\.value) + [minimum, maximum].compactMap { $0 }
-        return value == values.min() || value == values.max()
+        return minimum != nil && value == values.min() || maximum != nil && value == values.max()
     }
 }

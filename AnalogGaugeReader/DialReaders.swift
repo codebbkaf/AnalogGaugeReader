@@ -7,13 +7,19 @@ enum DialReaders {
     #if targetEnvironment(simulator)
     static let isDemo = true
     static func make() -> any DialReading { StubDialReader() }
+    static func warmUpModel() async {}
     #else
     static let isDemo = false
+    // Not `url(forResource:)`: if the folder is missing, the service reports that itself.
+    private static let service = VisionModelService(
+        modelDirectory: Bundle.main.bundleURL.appending(path: "Qwen3-VL-2B-Instruct-4bit"))
+
     static func make() -> any DialReading {
-        // Not `url(forResource:)`: if the folder is missing, the service reports that itself.
-        let directory = Bundle.main.bundleURL.appending(path: "Qwen3-VL-2B-Instruct-4bit")
-        return MLXDialReader(service: VisionModelService(modelDirectory: directory))
+        PrintedScaleReader(model: MLXDialReader(service: service))
     }
+
+    /// Called as soon as there is a photo, so that the model is ready if it is needed.
+    static func warmUpModel() async { await service.warmUp() }
     #endif
 }
 

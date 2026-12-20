@@ -21,6 +21,9 @@
 - App screens: `ContentView` owns the navigation, photo picker, loading and error state; `HomeView` and `PhotoPreviewView` only get closures. UI text is written directly in Traditional Chinese (development region `zh-Hant`).
 - Driving the simulator: no tap tool is installed, but `xcodegen` is. Make a throwaway project in /tmp with an empty host app and a UI test target, use `XCUIApplication(bundleIdentifier: "com.hyerdesign.seven.dash.AnalogGaugeReader")`, and write `XCUIScreen.main.screenshot()` PNGs straight to /tmp. Use a simulator made with `simctl create` and delete it afterwards.
 - Camera: `CameraService` (actor, all session work) <- `CameraModel` (permission and state) <- `CameraView`. The simulator has no camera, so 拍照 is disabled there. To see the camera screens, change a scratch copy in /tmp (make `isCameraAvailable` true and replace start/capture with a stored photo); the permission prompt and refusal then work for real in the simulator.
+- Reading path since 2026-12-20: `PrintedScaleReader` (`GaugeCore`) finds the numbers with `TextFinder` (Vision), solves centre and scale with `CircularScale`, and asks the model (`ScaleDescribing`) only for a missing unit or scale end; `MLXDialReader.readDial` is the slow fallback. Do not ask the model for positions: it is slow and they are wrong.
+- NEVER measure speed in Debug: MLX is about 7.5 times slower there. The shared app scheme runs Release. Package tests in Release: add `-configuration Release ENABLE_TESTABILITY=YES -derivedDataPath /tmp/gk-Release`. SwiftUI previews need Debug.
+- Accuracy of the whole reading: `measuresReadings()` with `TEST_RUNNER_GAUGE_READING_IMAGES=development|standard|<seed>`. The user's photos are in the untracked `reference/` folder; `readsReferencePhotos()` reads them if present.
 - Analysis in the app: `GaugeAnalysisModel` (`GaugeCore`, `@MainActor @Observable`) runs one analysis at a time; `ContentView` owns the single instance, `AnalysisView` shows its state. `DialReaders.make()` gives the MLX reader on a device and `StubDialReader` in the simulator; the stub always claims a centred 0-10 bar dial, and the environment variable `GAUGE_STUB=error|empty` shows the failure screens.
 - Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
 ---
@@ -230,4 +233,18 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - The needle tests occupy all CPU cores for over a minute, so a one-minute `.timeLimit` on other tests fails in a full run.
   - The user changed the app target's deployment target to iOS 26.6 in Xcode (the PRD says 27.0). That edit and `xcschememanagement.plist` are the user's and were left uncommitted.
   - Not tested: the analysis with the real model on an iPhone (US-024), iPad, large text.
+---
+
+## 2026-12-20 - Speed and accuracy of the reading (user request, not a story)
+- Cause of the slowness: Xcode ran a Debug build (51 s for one photo on an M3 Max, 6.8 s in Release), and the model wrote 250-1000 tokens of label positions per photo. On all four usable reference photos those positions were also too poor for a reading.
+- Measured on an M3 Max in Release, with the model warmed up: standard set 68/72 within 5% of the range, 3 not read, median 0.32 s; 48 new images (seed 20261220) 46/48 within 5%, 2 not read, median 0.36 s. None was wrong with high confidence. The slow fallback takes 4-10 s.
+- The standard set is slightly contaminated: two fixes (a lost minus sign; a misread digit) were found on it. The seeded set was looked at only once, afterwards.
+- Reference photos: 86.1 psi (about 85 by eye), 97.3 (about 99), 0.3 (0), 124.2 psi (about 123.5). One screenshot in `reference/` is only 1 pixel high.
+- Verified: 122 package tests passed, 0 skipped, in Release, without `readsDialsOfSyntheticGauges()`; Release builds for device and simulator; two UI runs in the simulator, which uses the stub.
+- **Learnings for future iterations:**
+  - The first Vision text search after installing took 33 s on this Mac and 0.2 s afterwards; hence `TextFinder.warmUp()` at launch.
+  - Two scales on one dial get their units from the ratio of their slopes (`PairedUnits`); the model mixed them up.
+  - The model claims a wrong end of the scale fairly often, so an end is believed only if it lies beyond the needle or the needle is within a quarter step of it.
+  - Scales running over the full circle work near 0, but a needle between the last number and 0 can end in manual calibration.
+  - Not tested: any of this on an iPhone, memory use while preloading, unevenly spaced scales.
 ---

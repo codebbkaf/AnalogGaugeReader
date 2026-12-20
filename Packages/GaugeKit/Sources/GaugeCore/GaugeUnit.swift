@@ -17,6 +17,9 @@ public enum GaugeUnit {
         return spellings[key] ?? trimmed
     }
 
+    /// The project's spellings of the units it knows.
+    static let known = Set(spellings.values)
+
     /// Keys are lowercase, without spaces or "^".
     private static let spellings: [String: String] = [
         "bar": "bar", "bars": "bar",

@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import GaugeCore
 
 /// Reads a dial with the vision model.
@@ -40,21 +41,35 @@ public struct MLXDialReader: DialReading {
     /// more accurately when they cover more pixels. `VisionModelService` limits larger ones.
     static let minImageSide = 1024
 
+    /// Reads a dial image with little detail, which is enough for a unit and takes a quarter of
+    /// the time.
+    private static let descriptionImageSide = 448
+
+    private let describe: @Sendable (_ prompt: String, _ image: CGImage) async throws -> String
     private let load: @Sendable () async throws -> Void
     private let respond: @Sendable (_ prompt: String, _ image: CGImage) async throws -> String
 
     public init(service: VisionModelService) {
-        self.init(load: { try await service.load() }) { prompt, image in
-            try await service.respond(to: prompt, image: image, maxTokens: Self.maxTokens).text
-        }
+        self.init(
+            load: { try await service.load() },
+            describe: { prompt, image in
+                try await service.respond(
+                    to: prompt, image: image, maxTokens: 48,
+                    maxImageSide: Self.descriptionImageSide).text
+            },
+            respond: { prompt, image in
+                try await service.respond(to: prompt, image: image, maxTokens: Self.maxTokens).text
+            })
     }
 
     /// For tests, with any source of responses.
     init(
         load: @escaping @Sendable () async throws -> Void = {},
+        describe: @escaping @Sendable (String, CGImage) async throws -> String = { _, _ in "" },
         respond: @escaping @Sendable (String, CGImage) async throws -> String
     ) {
         self.load = load
+        self.describe = describe
         self.respond = respond
     }
 
@@ -75,5 +90,49 @@ public struct MLXDialReader: DialReading {
             let second = try await respond(Self.retryPrompt(after: error), image)
             return try DialObservationParser.parse(second)
         }
+    }
+}
+
+extension MLXDialReader: ScaleDescribing {
+    /// Two wordings, because in measurements each was right about one end of the scale and often
+    /// wrong about the other.
+    public func describeScale(
+        with numbers: [Double], needsMaximum: Bool, in image: CGImage
+    ) async throws -> ScaleDescription {
+        let list = numbers.map { "\($0.formatted(Self.plain))" }.joined(separator: ", ")
+        guard needsMaximum else {
+            let answer = try await describe(
+                """
+                Look at the gauge. One of its scales shows the numbers \(list). Reply with only \
+                one JSON object: {"unit": the unit of that scale or null if none is printed, \
+                "min": its lowest number, "max": its highest number}
+                """, image)
+            let dial = try DialObservationParser.parse(answer)
+            return ScaleDescription(unit: dial.unit, minimum: dial.minimum)
+        }
+        let answer = try await describe(
+            """
+            This gauge has a scale with the numbers \(list). Which unit is printed for that \
+            scale, and what are its smallest and largest printed numbers? Answer only: unit, \
+            smallest, largest
+            """, image)
+        let parts = answer.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard parts.count == 3, let maximum = Double(parts[2]) else { return ScaleDescription() }
+        return ScaleDescription(unit: GaugeUnit.normalized(parts[0]), maximum: maximum)
+    }
+
+    private static let plain = FloatingPointFormatStyle<Double>(
+        locale: Locale(identifier: "en_US_POSIX")).grouping(.never)
+}
+
+extension VisionModelService {
+    /// Loads the model and lets it answer once, because the first answer also has to compile the
+    /// model's GPU programs. Failures are left for the real request to report.
+    public func warmUp() async {
+        let context = CGContext(
+            data: nil, width: 448, height: 448, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        guard let image = context?.makeImage() else { return }
+        _ = try? await respond(to: "Hi", image: image, maxTokens: 2)
     }
 }

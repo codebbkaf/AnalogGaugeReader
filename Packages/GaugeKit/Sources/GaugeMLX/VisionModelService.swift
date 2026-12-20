@@ -77,13 +77,14 @@ public actor VisionModelService {
 
     /// Answers `prompt` about `image`, always choosing the likeliest token (temperature 0).
     ///
-    /// `image` must already be upright. Throws `CancellationError` if the calling task is
+    /// `image` must already be upright. `maxImageSide` can lower the configured limit: fewer
+    /// pixels are read faster. Throws `CancellationError` if the calling task is
     /// cancelled or `unload()` is called; a step already running on the GPU finishes first.
     public func respond(
-        to prompt: String, image: CGImage, maxTokens: Int = 512
+        to prompt: String, image: CGImage, maxTokens: Int = 512, maxImageSide: Int = .max
     ) async throws -> Response {
         try Task.checkCancellation()
-        let image = try image.scaledDown(toFit: configuration.maxImageSide)
+        let image = try image.scaledDown(toFit: min(maxImageSide, configuration.maxImageSide))
 
         let id = UUID()
         let request = Task {

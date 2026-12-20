@@ -365,7 +365,7 @@
       "title": "記憶體與生命週期",
       "description": "身為使用者，我不希望 App 因大型模型而被系統關閉。",
       "acceptanceCriteria": [
-        "首次分析時才載入模型；之後的分析重複使用",
+        "選好照片後在背景載入模型；之後的分析重複使用",
         "收到記憶體警告或進入背景時，取消推論並卸載模型",
         "返回前景後可重新分析，不需重啟 App",
         "載入前以 `os_proc_available_memory()` 檢查可用記憶體；不足時顯示說明，並提供手動校正",
@@ -375,7 +375,7 @@
       ],
       "priority": 21,
       "passes": false,
-      "notes": ""
+      "notes": "模型現在由 PhotoPreviewView 呼叫 DialReaders.warmUpModel() 預先載入，以縮短等待。記憶體不足時要略過預先載入；進入背景時也要取消，因為 iOS 不允許背景使用 GPU。"
     },
     {
       "id": "US-023",

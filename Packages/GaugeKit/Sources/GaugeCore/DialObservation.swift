@@ -34,6 +34,8 @@ public struct DialObservation: Codable, Sendable, Hashable {
     public var unit: String?
     public var minimum: Double?
     public var maximum: Double?
+    /// Numbers that were seen. `PrintedScaleReader` also adds the ends of the scale when it
+    /// knows their values, at the place where the other numbers put them.
     public var labels: [ScaleLabel]
 
     public init(

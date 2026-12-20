@@ -33,6 +33,7 @@ struct PhotoPreviewView: View {
                 .frame(maxWidth: 480)
                 .padding()
             }
+            .task(id: photo) { await DialReaders.warmUpModel() }
             .navigationDestination(isPresented: $isAnalyzing) {
                 AnalysisView(photo: photo, model: analysis)
             }
