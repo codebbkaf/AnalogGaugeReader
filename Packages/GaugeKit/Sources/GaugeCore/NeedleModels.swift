@@ -24,8 +24,9 @@ public actor NeedleModel: NeedleFinding {
             #else
             switch self {
             case .gaugelens: .all
-            // Its 32-bit numbers would not fit the Neural Engine.
-            case .pose: .cpuAndGPU
+            // On an iPhone, compiling it for the GPU ends the app: "MLIR pass manager failed" in
+            // MPSGraph, which cannot be caught. The Neural Engine has no 32-bit numbers.
+            case .pose: .cpuOnly
             }
             #endif
         }

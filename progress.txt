@@ -271,5 +271,6 @@ Started: 2026年12月18日 星期五 01時04分44秒 CST
   - The vision models read poorly when asked directly; two other prompts were not better.
   - mv2npp is unstable on small photos: how a 353-pixel photo is enlarged moves its needle between 29 and 59 degrees, in the original ONNX model too.
   - GaugePose must stay 32-bit: 16 bits moved its points by up to 7 pixels. Its file names the AGPL-3.0 license.
+  - GaugePose must run with `.cpuOnly`: on the iPhone, Core ML on the GPU aborted the whole app (MPSGraph, "MLIR pass manager failed"). The Mac and the simulator do not show this.
   - The app is 3.3 GB; the App Store limit is 4 GB uncompressed.
 ---
