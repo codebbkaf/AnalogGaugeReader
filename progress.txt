@@ -39,7 +39,7 @@
 - Seven-segment screen: `SevenSegmentModel` (app, @Observable, keeps one `SevenSegmentDetector`, `release()` unloads) + `SevenSegmentResultView`; model info strings in `SevenSegmentModelInfo`. Start a read with `.task(id: photo.id)`, NOT `onAppear`: 重新選擇 replaces the `navigationDestination(item:)` value inside the SAME view, so `onAppear`/@State would keep the old result.
 - Simulator photo library: `simctl addmedia` of files under ~/Documents fails with PHPhotosErrorDomain 3302; copy them to /tmp first (e.g. `sips -s format png ... --out /tmp/x.png`). In the photo picker, the grid cells are `app.images.matching(identifier: "PXGGridLayout-Info")`, newest first; the simulator also has stock photos.
 - Memory figure for model info: `measuresMemory()` in `SevenSegmentMeasurementTests` (opt-in, run alone with `-only-testing:`, Release) prints the process's `phys_footprint` and peak via `task_info(TASK_VM_INFO)`.
-
+- Chart/table reading: `ChartTableReader().read(photo:)` / `read(_ cgImage)` (`GaugeCore`, `@available(iOS 26, macOS 26)` because of `RecognizeDocumentsRequest`) -> `ChartTableReading` (table, pairs [label, value, valueText], texts [text, box]). All geometry is in `ChartLayout.analyse(words:table:)` (pure, testable with hand-made `ChartText` boxes); its doc comment lists the rules in order. Accuracy: `readsTaskCharts()` in `ChartTableReaderTests` (always runs, ~6 s; `TEST_RUNNER_GAUGE_CHART_REPORT=/tmp/x.txt` saves every pair). The first Vision run in a fresh process can take ~30 s (model preparation).
 ---
 
 # Ralph Progress Log
@@ -132,4 +132,23 @@ Started: 2026年12月27日 星期日 04時16分23秒 CST
   - See the three new Codebase Patterns (`.task(id:)` for reused destinations, addmedia from /tmp + picker cell identifier, memory measurement).
   - Confidence differs a little between Mac (ANE/GPU) and simulator (CPU only), e.g. 0.36 vs 0.49 on sevenseg-07; do not put tight confidence assertions in UI tests.
   - US-012 can reuse the picker-driving code: pick a cell by index from `PXGGridLayout-Info` images, then wait for a result label.
+---
+
+## 2026-12-27 08:00 - US-007
+- `GaugeCore/ChartLayout.swift`: `ChartText`, `ChartPair`, `ChartTableReading`, `ChartNumber` (parses "4.898,98", "18,00 %", "1,234.5", "−3"; image-level decimal-comma detection from "…,00" or "1.234,5"; "x,y" data labels like "5,25" only when the image has no decimal commas) and `ChartLayout` (rules: table pairs first-cell -> last-number from the Vision table or from two aligned text columns (spreadsheet) with >= 3 numeric rows, texts inside a table are used up; value-axis ticks removed (right-aligned decreasing column, plus anything else in that label band), which also fixes the orientation; xy labels; best category row (vertical) / column (horizontal) by number of x / y aligned data labels within half the category spacing, data labels must be clearly beyond the categories; multi-line category labels joined upwards; leftover numbers stacked at the same x pair as (lower text, upper value) for marked points in line charts; words only a space apart are merged into one phrase first).
+- `GaugeCore/ChartTableReader.swift`: `RecognizeDocumentsRequest` (largest table, cells' transcripts, table box) + `RecognizeTextRequest` (accurate, no language correction, zh-Hant + en-US); each line split into words with their own boxes (Vision joins neighbouring labels into one line, e.g. "Spirited Away Howi's Moving").
+- Pair accuracy on the 9 US-001 charts/tables (`readsTaskCharts()`, macOS 27, M3 Max): **6/9 images all pairs correct** (chart-03, 04, 06, 07, 08, 09), 28/33 answer items found, ~0.5-0.9 s per image.
+  - chart-01: only "2.449,49 -> 4898.98" (marked point); the answer labels "optimale Bestellmenge"/"Gesamtkosten (Minimum)" come from the legend, not from positions.
+  - chart-02: rotated x tick labels are unreadable for Vision and the answer "Anteil Fremdkapital = 50" is the axis title; the 18,00 %/50,00 % point is found by neither the stacked rule (junk rotated fragments win) nor a category row.
+  - chart-05: 5/6; OCR reads "Howl's" as "Howi's" (label "Howi'sMoving Castle 2004").
+  - Scoring (`ChartPairScore` in the test file): value within 0.5%, label equal / contained (case and spaces ignored, not for numeric labels) or the pair's numeric label appears as a number in the answer label (line chart x positions: "50,00%" for "Eigenkapitalrendite bei 50 % Fremdkapital"); an image is all correct when every item is found and no pair with a matching label has another value. Extra pairs (e.g. spreadsheet row numbers "12 -> 10" in chart-07) are not penalised.
+  - HONEST CAVEAT: the rules were tuned while looking at these same 9 images (no others exist), so 6/9 is optimistic for new charts.
+- Tests: `ChartTableReaderTests` (12): number parsing, decimal comma/xy detection, vertical bars, multi-line labels, horizontal bars, spreadsheet columns as table, Vision table, xy labels, marked points, tick removal, scoring rule, real charts.
+- Checks: app build `** BUILD SUCCEEDED **`; package tests `** TEST SUCCEEDED **` (179 passed, 0 failed, 3 skipped = opt-in measurements) with `readsDialsOfSyntheticGauges()` skipped per the patterns (no MLX code touched). No UI change.
+- Files: Packages/GaugeKit/Sources/GaugeCore/{ChartLayout,ChartTableReader}.swift, Packages/GaugeKit/Tests/GaugeCoreTests/ChartTableReaderTests.swift, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Vision cannot read the 90°-rotated x tick labels of the German Excel charts; they come back as fragments ("00", "49", "404244464850525456") that look like a category row. Rules must not trust the lowest row blindly (here: the row with the most aligned data labels wins).
+  - `RecognizeDocumentsRequest` found the synthetic chart-09 table perfectly but no table in the chart-07 spreadsheet screenshot (hence the aligned-columns fallback), and a junk 3-row "table" in chart-02.
+  - Swift regex literals containing `*/` break parsing (block-comment end): use `#/.../#`.
+  - For US-008 `read_chart_or_table`: return `pairs` plus `texts` so the model can still answer chart-01/02-style questions from the raw text; `ChartTableReader` needs `if #available(iOS 26, macOS 26, *)` while GaugeKit's platforms stay iOS 17 / macOS 14.
 ---

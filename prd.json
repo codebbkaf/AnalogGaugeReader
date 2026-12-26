@@ -113,8 +113,8 @@
         "Tests pass"
       ],
       "priority": 7,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "6/9 chart/table images with all pairs correct (28/33 items). Fails: chart-01/02 (answer labels come from legend/axis titles), chart-05 one label misread by OCR (Howi's). Rules tuned on these same 9 images."
     },
     {
       "id": "US-008",
