@@ -98,8 +98,8 @@
         "Verify in simulator: screenshot via the /tmp UI-test driver pattern in progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 6,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Home 「七段顯示器」 section (拍照 / 從相簿選取) -> SevenSegmentResultView: big value as displayed, boxes+class on the photo plus a close-up crop, low-confidence hint (< 0.6), model card (memory 0.1 GB measured by measuresMemory(), model 5.0 MB). Verified in simulator screenshots with sevenseg-06 (-0.4) and sevenseg-07 (66., 49%, hint shown). Camera path not testable in the simulator (no camera)."
     },
     {
       "id": "US-007",

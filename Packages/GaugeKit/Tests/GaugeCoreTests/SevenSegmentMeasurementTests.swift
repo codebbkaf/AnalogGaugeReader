@@ -131,4 +131,46 @@ import Testing
         ] + failures
         Self.report(lines, name: "synthetic")
     }
+
+    /// The process's physical footprint now and its peak so far, in bytes.
+    private static func footprint() -> (current: UInt64, peak: UInt64) {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return (0, 0) }
+        return (info.phys_footprint, UInt64(max(0, info.ledger_phys_footprint_peak)))
+    }
+
+    /// Peak memory for the model information in the app: load the model and read a photo
+    /// enlarged to 3072 px (the largest `UprightImage` gives), as the other methods were measured.
+    /// Run it alone (`-only-testing:`), so that the process's peak is not from another test.
+    @Test(.enabled(if: isEnabled)) func measuresMemory() async throws {
+        let folder = Self.root.appending(path: "AnalogGaugeReader/SimulationImages")
+        let catalog = try SimulationCatalog.load(from: folder)
+        let photo = try #require(catalog.images.first { $0.kind == .sevenSegment })
+        let source = try UprightImage.decode(try Data(contentsOf: folder.appending(path: photo.file)))
+        let scale = 3072 / Double(max(source.width, source.height))
+        let width = Int(Double(source.width) * scale), height = Int(Double(source.height) * scale)
+        let context = try #require(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let image = try #require(context.makeImage())
+        let before = Self.footprint()
+        let (reader, detector) = try await Self.makeReader()
+        var reading = SevenSegmentReading.empty
+        for _ in 0..<3 { reading = try await reader.read(image) }
+        let after = Self.footprint()
+        await detector.unload()
+        let megabyte = 1024.0 * 1024.0
+        Self.report([String(
+            format: "memory: before %.0f MB (peak %.0f MB), after reading %dx%d %.0f MB, peak %.0f MB, peak increase %.0f MB; read %@",
+            Double(before.current) / megabyte, Double(before.peak) / megabyte, width, height,
+            Double(after.current) / megabyte, Double(after.peak) / megabyte,
+            Double(after.peak - before.current) / megabyte, reading.text)], name: "memory")
+    }
 }
