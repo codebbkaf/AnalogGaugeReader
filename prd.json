@@ -83,8 +83,8 @@
         "Tests pass"
       ],
       "priority": 5,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Measured (Release, M3 Max): SimulationImages seven-seg photos 11/14 = 78.6% fully correct (tuned on these same photos; failures sevenseg-07/08/10 listed in progress.txt); synthetic val one-line 92.9%, two-line 94.6%; mean 0.066 s, max 0.097 s per photo."
     },
     {
       "id": "US-006",

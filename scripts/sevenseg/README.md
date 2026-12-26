@@ -88,11 +88,31 @@ Each true character can be matched once.
 `export_coreml.py` compares PyTorch and Core ML on 50 val images: the same detections on all 50,
 largest score difference 0.005, centre difference 0.00 px, size difference 0.04 px.
 
+## Reading whole photos (`SevenSegmentReader`, GaugeCore)
+
+`SevenSegmentReader(detector: SevenSegmentDetector(modelURL:)).read(_:)` searches the whole photo
+and overlapping tiles, groups digits into clusters, picks the best cluster, and looks at it again
+in a close-up. Dark LED displays are looked at with grey pixels darkened first, because unlit grey
+segments otherwise turn every digit into an 8. See the doc comment of `SevenSegmentReader` for the
+rules.
+
+Measured with `TEST_RUNNER_SEVENSEG_MEASURE=1` (`SevenSegmentMeasurementTests`), Release, M3 Max:
+
+| Set | Result |
+| --- | --- |
+| 14 seven-segment photos of `SimulationImages` (main line equals the answer) | 11 / 14 (78.6%) |
+| Synthetic val, one-line displays (text exactly right) | 1601 / 1723 (92.9%) |
+| Synthetic val, two-line displays (one line exactly right) | 262 / 277 (94.6%) |
+| Synthetic val, model + decoder on the whole image only (all lines) | 1923 / 2000 (96.2%) |
+| Time per photo, including JPEG decoding | mean 0.066 s, max 0.097 s |
+
+The rules were tuned on these same 14 photos (there is no other set of real displays), so expect
+less on new photos. Wrong: sevenseg-07 (unlit segments and building windows), sevenseg-08 (the
+minus is a printed "MINUS" mark, not a segment), sevenseg-10 (two numbers on one row).
+
 ## Known limits
 
-- Synthetic data only. On the real photos in `AnalogGaugeReader/SimulationImages/`, a whole 320×320
-  letterboxed photo often gives the display's digits plus extra detections from other printing on the
-  device (labels, button text). The reader (US-005) has to deal with this. That accuracy is
-  measured in US-005.
+- Synthetic data only. On real photos the reader's search and close-up are needed (see above);
+  the model alone on a whole letterboxed photo also finds other printing on the device.
 - Rows are capped at 6 digits in the training data. Letters, colons, units and dot-matrix displays
   are not recognised.
