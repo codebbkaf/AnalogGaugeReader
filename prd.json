@@ -1,448 +1,226 @@
 {
   "project": "AnalogGaugeReader",
-  "branchName": "ralph/analog-gauge-reader",
-  "description": "指針式儀表讀取 App：以 bundle 內的 MLX 模型 (mlx-community/Qwen3-VL-2B-Instruct-4bit) 讀取刻度，以影像幾何計算指針角度，完全在手機端換算讀值。每次開始前先閱讀 tasks/prd-analog-gauge-reader.md 的第 3、4、8 節（名詞、驗證指令、技術限制）。所有 Xcode 指令先執行 export DEVELOPER_DIR=/Applications/Xcode_27_1.app/Contents/Developer。Typecheck 指 AnalogGaugeReader scheme 的 iOS Simulator 建置成功。MLX 不能在模擬器執行；推論以 macOS 測試驗證，UI 以模擬器截圖驗證（取代 dev-browser）。",
+  "branchName": "ralph/sevenseg-mcp-agent",
+  "description": "七段顯示器辨識（自訓練 Core ML）、App 內 MCP server、以及 Qwen3-VL 2B / Qwen3.5 0.8B 透過 MCP 自動完成隨機今日任務單的展示。Spec: tasks/prd-sevenseg-mcp-agent.md. Commands and patterns: see Codebase Patterns in progress.txt (export DEVELOPER_DIR=/Applications/Xcode_27_1.app/Contents/Developer; typecheck with the app xcodebuild build; package tests with scheme GaugeKit-Package). UI stories are verified by simulator screenshots instead of dev-browser.",
   "userStories": [
     {
       "id": "US-001",
-      "title": "模型下載腳本",
-      "description": "身為開發者，我要用一個指令取得固定版本的模型，讓每次建置都使用相同權重。",
+      "title": "下載任務用的照片，標上答案與出處",
+      "description": "As a 展示者, I want 一批真實照片當任務題目, so that 模擬看起來像真實工作。",
       "acceptanceCriteria": [
-        "`scripts/download_model.sh` 將 `mlx-community/Qwen3-VL-2B-Instruct-4bit` 下載到 `ModelAssets/Qwen3-VL-2B-Instruct-4bit/`",
-        "固定使用 revision `9c4f5209e57b31f4b9dfba735de3fb983739c9cc`，不使用 `main`",
-        "下載推論需要的 JSON、`merges.txt`、`chat_template.jinja`、`model.safetensors`，並附上 `README.md`",
-        "`model.safetensors` 的 SHA-256 為 `4750d95a2162829e127a94e83ac350d498d02070aab216c4687da48804a06ffb`；不符時以非零狀態結束",
-        "已有完整且正確的檔案時，再次執行不會重新下載",
-        "`ModelAssets/` 已加入 `.gitignore`，`git status` 不顯示權重檔",
-        "執行腳本成功，且檢查碼通過",
-        "Typecheck passes"
+        "Download from Wikimedia Commons or similar; only Public Domain, CC0, CC BY, CC BY-SA (no NC, no ND)",
+        "At least 12 analog gauges, 12 seven-segment displays (>=3 with a decimal point, >=2 with a minus sign), 8 Excel-style charts or tables with visible numbers",
+        "If fewer than 8 suitable licensed charts/tables exist, make the rest once as static PNGs by a script (not at runtime), source '合成', and note it in progress.txt",
+        "Resize to longer side <= 1600 px; put in AnalogGaugeReader/SimulationImages/ and add to the app's Resources",
+        "SimulationImages/catalog.json per image: id, file, kind (gauge|sevenSegment|chart), answers (value+unit, or label->value pairs for charts), sourceURL, author, license, verified:false",
+        "A test loads catalog.json and checks every file exists, all fields are present and the licence is allowed",
+        "Do not copy anything from reference/ (unknown licence)",
+        "Typecheck passes",
+        "Tests pass"
       ],
       "priority": 1,
       "passes": true,
-      "notes": ""
+      "notes": "36 images (13 gauge, 14 seven-seg incl. 3 with minus, 9 charts of which 2 synthetic '合成'). Answers verified:false, need human confirmation."
     },
     {
       "id": "US-002",
-      "title": "建立 GaugeKit 本地套件",
-      "description": "身為開發者，我要把核心邏輯放在獨立套件，這樣不啟動 App 也能測試。",
+      "title": "產生七段顯示器合成訓練資料",
+      "description": "As a 開發者, I want 大量帶標註的七段顯示器合成圖, so that 可以訓練偵測模型。",
       "acceptanceCriteria": [
-        "`Packages/GaugeKit` 支援 iOS 17 與 macOS 14 以上，包含 target `GaugeCore` 與測試 target `GaugeCoreTests`",
-        "`GaugeCore` 不依賴 MLX、SwiftUI 或 UIKit",
-        "App target 已連結 `GaugeCore`",
-        "至少一個測試，且套件測試通過",
-        "App 建置成功",
+        "scripts/sevenseg/generate.py draws seven-segment glyphs procedurally (no font files); 12 classes: 0-9, '.', '-'",
+        "Randomises: 1-6 digits with optional decimal point and leading minus; LCD grey/black and LED red/green/blue on black; stroke width, slant, ghost segments; bezel, perspective, blur, noise, glare, JPEG; plain/noise/gradient backgrounds",
+        "YOLO-format labels, one box per character including the dot; >=20,000 training and >=2,000 validation images with different seeds",
+        "Pinned scripts/sevenseg/requirements.txt; venv and generated data are git-ignored",
+        "20 preview images with boxes drawn were inspected and found correct (noted in progress.txt)",
         "Typecheck passes"
       ],
       "priority": 2,
-      "passes": true,
+      "passes": false,
       "notes": ""
     },
     {
       "id": "US-003",
-      "title": "資料型別與刻度換算",
-      "description": "身為使用者，我要 App 依錶盤刻度把指針角度換算成數值。",
+      "title": "訓練七段偵測模型並轉成 Core ML",
+      "description": "As a 開發者, I want 一個能放進 App 的小型七段偵測模型, so that 可以在 iPhone 上離線辨識。",
       "acceptanceCriteria": [
-        "`GaugeCore` 定義 `ScaleMark`、`GaugeCalibration`、`GaugeReading`，皆為 `Codable` 與 `Sendable`",
-        "以相鄰刻度點之間的分段線性內插換算，因此支援不等距刻度",
-        "以刻度點之間最大的角度空隙作為錶盤缺口，正確處理跨越 0° 的刻度",
-        "指針位於缺口時回傳最接近的端點值，並標記 `isOutOfRange`",
-        "少於兩個刻度點、角度重複，或數值沿順時針方向非單調時，回傳具體錯誤",
-        "測試涵蓋：0–10 bar、−1–5 bar、跨越 0°、不等距刻度、逆時針遞增刻度、超出量程",
-        "套件測試通過",
+        "scripts/sevenseg/train.py: own PyTorch single-stage anchor-free detector (CenterNet or FCOS style); no Ultralytics (AGPL)",
+        "<= 3M parameters; fixed input size and colour mode chosen and documented",
+        "Trains on Mac (MPS or CPU) in <= 2 hours; command and seed recorded in README",
+        "Synthetic validation: character accuracy >= 98%, decimal point recall >= 97%, minus recall >= 97%",
+        "scripts/sevenseg/export_coreml.py (coremltools 9) makes SevenSegmentDetector.mlpackage <= 10 MB; PyTorch and Core ML outputs on the same image agree within tolerance",
+        "Commit the model at ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage with a .gitignore exception (self-trained, no download script)",
+        "Added to the app's Resources and to the inputPaths of the 'Check Model Files' build phase",
         "Typecheck passes"
       ],
       "priority": 3,
-      "passes": true,
+      "passes": false,
       "notes": ""
     },
     {
       "id": "US-004",
-      "title": "合成儀表圖產生器",
-      "description": "身為開發者，我要有已知正確答案的儀表圖，才能客觀衡量準確率。",
+      "title": "把偵測結果組成數值（GaugeCore）",
+      "description": "As a 開發者, I want 把偵測到的字元框組成正確的數字, so that 小數點和負號不會擺錯位置。",
       "acceptanceCriteria": [
-        "測試支援 target `GaugeFixtures` 以 CoreGraphics 產生儀表圖，並回傳圓心、半徑、指針角度、刻度點、單位與正確讀值",
-        "可調整量程、掃掠角度、指針顏色與粗細、指針尾端、深色或淺色錶盤、雜訊、亮度與模糊",
-        "以固定 seed 產生相同參數與相同像素",
-        "提供至少 60 張變化組合的標準測試集",
-        "`GaugeFixtures` 不連結到 App target",
-        "輸出一張範例 PNG 並目視確認刻度、數字與指針角度正確",
-        "套件測試通過",
-        "Typecheck passes"
+        "GaugeCore/SevenSegmentDecoder.swift: character boxes (class, box, confidence) -> SevenSegmentReading(text e.g. \"-12.50\", value: Double?, confidence, lines)",
+        "Rules: split rows by y, sort by x; overlapping boxes keep the higher confidence; a dot only after a digit, at most one per number; minus only at the start; misplaced characters dropped with lower confidence",
+        "At least 10 unit tests including: dot at the box's lower right, two dots, minus in the middle, two-line display, empty input",
+        "Typecheck passes",
+        "Tests pass"
       ],
       "priority": 4,
-      "passes": true,
+      "passes": false,
       "notes": ""
     },
     {
       "id": "US-005",
-      "title": "指針角度偵測",
-      "description": "身為使用者，我要 App 精確找出指針方向，因為它決定讀值準確度。",
+      "title": "七段辨識的 Core ML 讀取器與準確度量測",
+      "description": "As a 開發者, I want 一個呼叫 Core ML 模型的讀取器, so that App 和 MCP 都能用同一套方法讀七段顯示器。",
       "acceptanceCriteria": [
-        "`GaugeCore` 提供 `NeedleDetector`，輸入影像、圓心與半徑，輸出角度與 `0...1` 的信心值",
-        "沿圓心取樣的徑向特徵偵測指針，不以特定顏色為前提",
-        "能區分指針尖端與反方向的尾端",
-        "找不到明確指針時回傳 `nil` 或低於 0.5 的信心值，並以無指針的錶盤測試",
-        "給定正確圓心與半徑時，標準測試集至少 95% 的圖片誤差 ≤ 2°",
-        "圓心偏移半徑的 3% 時也有測試，並在測試輸出印出誤差統計",
-        "套件測試通過",
-        "Typecheck passes"
+        "GaugeCore/SevenSegmentReader.swift: read(_ image: CGImage) async throws -> SevenSegmentReading using SevenSegmentDetector + SevenSegmentDecoder; input via UprightImage, letterboxed to the model size, boxes mapped back to the original image",
+        "Opt-in measurement test (environment variable): synthetic validation result in progress.txt; US-001 seven-segment photos fully correct >= 70%, else list failing photos and causes",
+        "Release timing on Mac <= 0.2 s per image",
+        "Typecheck passes",
+        "Tests pass"
       ],
       "priority": 5,
-      "passes": true,
+      "passes": false,
       "notes": ""
     },
     {
       "id": "US-006",
-      "title": "加入 MLX 相依套件",
-      "description": "身為開發者，我要把 MLX 隔離在單一模組，避免影響核心邏輯。",
+      "title": "App 裡的七段顯示器辨識畫面與模型資訊",
+      "description": "As a 使用者, I want 在 App 裡拍照或選照片來讀七段顯示器, so that 我可以直接驗證這個模型。",
       "acceptanceCriteria": [
-        "GaugeKit 新增 target `GaugeMLX`，相依於 `GaugeCore` 與 `mlx-swift-lm` 3.33.x 的 `MLXVLM`、`MLXLMCommon`，以及所需的 tokenizer 套件",
-        "`Package.resolved` 已提交",
-        "App target 已連結 `GaugeMLX`",
-        "`xcrun metal --version` 可執行；若缺少 Metal Toolchain，先執行 `xcodebuild -downloadComponent MetalToolchain`",
-        "套件測試通過",
-        "App 建置成功",
-        "Typecheck passes"
+        "Home screen gets a 「七段顯示器」 entry: camera or photo library",
+        "Result screen: big value with minus and decimal point, character boxes with their class drawn on the photo, a hint when confidence is low",
+        "Model info in the same format as the existing models: name 「七段顯示器偵測（自訓練）」, technique e.g. 「單階段物件偵測（Core ML）：小型卷積網路找出每個字元（0–9、小數點、負號）的位置，再依位置組成數值」, measured memory and disk size",
+        "Typecheck passes",
+        "Verify in simulator: screenshot via the /tmp UI-test driver pattern in progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 6,
-      "passes": true,
+      "passes": false,
       "notes": ""
     },
     {
       "id": "US-007",
-      "title": "將模型放入 App bundle",
-      "description": "身為使用者，我要安裝後就能使用，不必再下載模型。",
+      "title": "讀表格與圖表的工具（Vision）",
+      "description": "As a 開發者, I want 一個能讀出 Excel 樣式圖表與表格數值的方法, so that 任務可以問「三月的數值是多少」。",
       "acceptanceCriteria": [
-        "`ModelAssets/Qwen3-VL-2B-Instruct-4bit` 以 folder reference 加入 Copy Bundle Resources，保留資料夾結構",
-        "建置出的 `.app` 內有 `Qwen3-VL-2B-Instruct-4bit/model.safetensors` 與 `config.json`",
-        "缺少模型時，建置失敗並提示執行 `scripts/download_model.sh`",
-        "App target 加入 `com.apple.developer.kernel.increased-memory-limit` entitlement",
-        "建置出的 `.app` 小於 4 GB，並把實際大小寫入 `progress.txt`",
-        "App 建置成功",
-        "Typecheck passes"
+        "GaugeCore/ChartTableReader.swift: tables via Vision RecognizeDocumentsRequest (iOS 26+); charts via text recognition, pairing category labels with data labels by x alignment (vertical bars) or y alignment (horizontal bars)",
+        "Output ChartTableReading: table [[String]]?, pairs [(label, value)], texts [(text, box)] (raw data for the language model)",
+        "On US-001 charts/tables, pair accuracy recorded in progress.txt; at least half the images have all pairs correct",
+        "Typecheck passes",
+        "Tests pass"
       ],
       "priority": 7,
-      "passes": true,
+      "passes": false,
       "notes": ""
     },
     {
       "id": "US-008",
-      "title": "從本機載入模型並推論",
-      "description": "身為使用者，我要模型完全在手機端執行。",
+      "title": "App 內 MCP server 與辨識工具",
+      "description": "As a 開發者, I want 把 App 的辨識功能做成標準的 MCP 工具, so that 內建語言模型能呼叫它們。",
       "acceptanceCriteria": [
-        "`GaugeMLX` 提供 actor `VisionModelService`，從傳入的本機目錄 URL 載入模型，不使用 Hub 下載器",
-        "支援影像加文字提示、最大 token 數與取消，溫度為 0",
-        "設定 `MLX.Memory.cacheLimit`，並提供 `unload()` 釋放模型",
-        "推論前將影像長邊縮到可設定上限，預設 1024 px",
-        "目錄不存在或檔案缺漏時回傳具體錯誤",
-        "macOS 整合測試以真實模型對一張合成儀表圖產生非空回應；缺少模型時測試須明確標示為 skipped",
-        "套件測試通過，且 `progress.txt` 記錄整合測試確實執行，並非 skipped",
-        "Typecheck passes"
+        "Add official modelcontextprotocol/swift-sdk pinned; commit both Package.resolved files; raise GaugeKit platforms if the SDK needs it (note in progress.txt)",
+        "New target GaugeMCP (GaugeCore + MCP SDK, no MLX) with GaugeMCPServer",
+        "In-app connection only, no network port: SDK in-memory transport if it exists, otherwise an own paired in-memory Transport",
+        "Tools with clear zh/en descriptions and JSON Schema: list_recognition_methods; read_analog_gauge(image_id, method default gaugelens_mv2npp, Core ML needle methods only); read_seven_segment(image_id); read_chart_or_table(image_id); compare_value(value, operator >,>=,<,<=,==, threshold) -> yes|no",
+        "image_id refers to catalog.json or a photo the user picked; unknown ids return an MCP tool error (isError true) with a readable message, never a crash",
+        "Tests: an in-process MCP client calls tools/list and tools/call for every tool",
+        "Typecheck passes",
+        "Tests pass"
       ],
       "priority": 8,
-      "passes": true,
+      "passes": false,
       "notes": ""
     },
     {
       "id": "US-009",
-      "title": "模型輸出解析",
-      "description": "身為使用者，我要模型的回應轉成可靠的結構化資料，格式錯誤時也不會當機。",
+      "title": "模擬的今日任務 API 與任務單工具",
+      "description": "As a 展示者, I want 每次都隨機產生一份今日任務單, so that 模擬像是從公司 API 拿到當天的工作。",
       "acceptanceCriteria": [
-        "`GaugeCore` 定義 `DialObservation`：錶盤外框、單位、最小值、最大值，以及刻度標籤（數值與位置）",
-        "解析器接受純 JSON、Markdown code fence 包住的 JSON，以及前後帶有文字的 JSON",
-        "模型座標（Qwen3-VL 為 0–1000 相對座標）轉成正規化座標",
-        "剔除超出影像範圍、數值非有限值與重複的標籤",
-        "單位正規化至少涵蓋 bar、MPa、kPa、psi、kgf/cm²、°C、°F、V、A、%；無法辨識時保留原文",
-        "JSON 截斷或完全無效時回傳具體錯誤",
-        "套件測試通過",
-        "Typecheck passes"
+        "GaugeCore/TaskListService.swift: simulated async HTTP API, random 0.3-1.0 s delay, JSON task list (date, tasks), injectable seed",
+        "4-6 tasks per list from catalog.json, at least 2 image kinds; types: read a value (number); is it above/below X (yes_no, X at least 5% of full scale from the truth); chart item value (number) or which item is largest (text)",
+        "Each task: task_id, image_id, question, answer_type (number|yes_no|text), unit; correct answers stay on the server side only",
+        "GaugeMCPServer tools: get_today_tasks, fill_task_answer(task_id, answer) with format check and explanation, submit_task_list returning filled/unfilled counts",
+        "TaskScorer: numbers within 3% of full scale (seven-segment exact); yes_no and text exact ignoring case and spaces",
+        "Tests: same seed same list, different seeds differ, scoring rules, malformed answers rejected",
+        "Typecheck passes",
+        "Tests pass"
       ],
       "priority": 9,
-      "passes": true,
+      "passes": false,
       "notes": ""
     },
     {
       "id": "US-010",
-      "title": "MLX 錶盤讀取器",
-      "description": "身為使用者，我要 App 自動讀出刻度數字、單位與量程。",
+      "title": "語言模型透過 MCP 完成任務的代理流程（不含真模型）",
+      "description": "As a 開發者, I want 一個「模型 ↔ MCP 工具」的對話迴圈, so that 任何會呼叫工具的模型都能完成任務單。",
       "acceptanceCriteria": [
-        "`GaugeCore` 定義 protocol `DialReading`；`GaugeMLX` 的 `MLXDialReader` 以 `VisionModelService` 實作",
-        "提示詞要求只輸出 `DialObservation` 對應的 JSON，且不要求模型回答指針讀值",
-        "解析失敗時最多重試一次，之後回傳錯誤",
-        "macOS 整合測試以真實模型執行至少 10 張合成圖，並印出：JSON 成功率、單位正確率、量程正確率、刻度標籤角度誤差中位數",
-        "將上述實測數字寫入 `progress.txt`，不因數字不佳而修改測試集",
-        "套件測試通過",
-        "Typecheck passes"
+        "GaugeMCP/TaskAgent.swift: protocol ToolCallingModel (messages + tool definitions -> text or tool calls); TaskAgent(model:client:) gets tools via MCP tools/list, loops generate -> MCP tools/call -> tool message until submit_task_list",
+        "System prompt (zh + English tool names): get_today_tasks first; per task the matching reading tool, compare_value when comparing, then fill_task_answer; finally submit_task_list",
+        "Guards: max 40 steps; skip a task after 3 consecutive failures; malformed tool-call JSON is returned to the model as an error to retry; cancellable",
+        "Emits AgentEvent per step (model output, tool call, tool result, answer filled, finished, error)",
+        "Tests with a scripted fake model: normal completion, retry after broken JSON, stop at the step limit, stop on cancel",
+        "Typecheck passes",
+        "Tests pass"
       ],
       "priority": 10,
-      "passes": true,
+      "passes": false,
       "notes": ""
     },
     {
       "id": "US-011",
-      "title": "讀值流程與信心程度",
-      "description": "身為使用者，我要得到一個讀值，並知道它是否可信。",
+      "title": "Qwen3-VL 2B 與 Qwen3.5 0.8B 的工具呼叫實作（MLX）",
+      "description": "As a 開發者, I want 兩個內建模型都能輸出工具呼叫, so that 它們能驅動 TaskAgent。",
       "acceptanceCriteria": [
-        "`GaugeReadingPipeline` 依序執行：讀取錶盤、建立校正、偵測指針、換算數值",
-        "圓心與半徑由錶盤外框推得；刻度點角度由標籤位置推得",
-        "以單調性與角度一致性剔除離群刻度標籤",
-        "信心分為高、中、低三級，依指針信心、有效刻度點數與刻度一致性決定，門檻集中定義在一處",
-        "有效刻度點不足時回傳「需要人工校正」，並附上已取得的部分資料，不捏造讀值",
-        "可接受既有校正並略過模型呼叫",
-        "以假的 `DialReading` 測試成功、部分資料、錯誤與取消",
-        "套件測試通過",
-        "Typecheck passes"
+        "GaugeMLX/MLXToolCallingModel.swift implements ToolCallingModel with the existing Qwen3-VL-2B-Instruct-4bit and Qwen3.5-0.8B-4bit folders and LocalTokenizerLoader; tools passed through the chat template",
+        "Use mlx-swift-lm 3.33 built-in tool-call parsing if it handles both models; otherwise parse <tool_call>{json}</tool_call> and Qwen3.5's XML <function=...> form; record the format used in progress.txt",
+        "Qwen3.5 thinking disabled or <think> content stripped",
+        "Text only to the model, no image (tools read the images)",
+        "Memory released after use, consistent with VisionModelService",
+        "Serialized Mac integration test with the real models: one fixed-seed task list per model must be submitted; accuracy recorded in progress.txt, no threshold",
+        "Simulator keeps the GAUGE_STUB approach: a scripted fake model",
+        "Typecheck passes",
+        "Tests pass"
       ],
       "priority": 11,
-      "passes": true,
+      "passes": false,
       "notes": ""
     },
     {
       "id": "US-012",
-      "title": "首頁與相簿選圖",
-      "description": "身為使用者，我要從相簿選一張儀表照片。",
+      "title": "「今日任務模擬」畫面",
+      "description": "As a 展示者, I want 按一個按鈕就讓內建模型自動完成今日任務, so that 觀眾看得到模型如何透過 MCP 做事。",
       "acceptanceCriteria": [
-        "首頁有「拍照」與「從相簿選取」兩個按鈕；「拍照」在 US-013 完成前為停用",
-        "使用 `PhotosPicker`，不要求整個相簿的權限",
-        "選取後顯示預覽與「開始分析」、「重新選擇」",
-        "依 EXIF 方向顯示，並在分析前轉正像素",
-        "圖片載入失敗時顯示繁體中文錯誤訊息",
-        "App 建置成功",
-        "在 iOS 模擬器以截圖驗證",
-        "Typecheck passes"
+        "Home screen gets 「今日任務模擬（MCP 展示）」 with two buttons: 「用 Qwen3-VL 2B 完成今日任務」 and 「用 Qwen3.5 0.8B 完成今日任務」",
+        "On tap: fetch the task list from the simulated API and show a form (thumbnail, question, empty answer field); show 「載入模型中」; run the agent and fill answers live on fill_task_answer",
+        "Below: 「MCP 呼叫紀錄」 with tool name, arguments, result summary and duration per call, expandable to full JSON",
+        "When finished: right/wrong per row (correct answers shown only now), summary of correct/total, total time, steps, MCP call count",
+        "Cancellable; model released after cancel or finish; the other button is disabled while running; each tap is a new random list",
+        "「照片出處」 page lists author, licence and source URL of every image",
+        "Simulator run with the scripted fake model, screenshots show the filled form, the call log and the summary",
+        "Typecheck passes",
+        "Verify in simulator: screenshot via the /tmp UI-test driver pattern in progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 12,
-      "passes": true,
-      "notes": ""
-    },
-    {
-      "id": "US-014",
-      "title": "分析狀態與模擬器替身",
-      "description": "身為使用者，我要知道分析進行到哪一步，也能隨時取消。",
-      "acceptanceCriteria": [
-        "依序顯示「載入模型」、「讀取刻度」、「計算指針」，並有「取消」按鈕",
-        "取消後回到預覽，且不會顯示遲到的結果",
-        "同一時間只執行一個分析；推論不在 main actor 上執行",
-        "實機使用 `MLXDialReader`；模擬器因 MLX 不支援而使用 `StubDialReader`，畫面須標示「模擬器示範資料」",
-        "失敗時顯示原因、「重試」與「手動校正」",
-        "App 建置成功",
-        "在 iOS 模擬器以截圖驗證",
-        "Typecheck passes"
-      ],
-      "priority": 13,
-      "passes": true,
-      "notes": ""
-    },
-    {
-      "id": "US-015",
-      "title": "結果畫面",
-      "description": "身為使用者，我要看到讀值，並能目視確認 App 的判斷。",
-      "acceptanceCriteria": [
-        "顯示數值、單位、量程與信心等級",
-        "在照片上疊加圓心、指針線與刻度點，縮放與旋轉螢幕後仍對齊",
-        "小數位數依刻度間距決定，不顯示虛假的精確度",
-        "低信心時顯示「請確認指針與刻度位置」，超出量程時另有提示",
-        "信心等級不只以顏色表達；數值具有 VoiceOver 標籤",
-        "App 建置成功",
-        "在 iOS 模擬器以截圖驗證",
-        "Typecheck passes"
-      ],
-      "priority": 14,
-      "passes": false,
-      "notes": "畫面現在是 ComparisonView，列出各種做法的結果（US-025）；舊的 AnalysisView 已移除。疊圖需要 GaugeAnalysis：MethodOutcome 目前只保留數值，GaugeAnalysisModel 仍在 GaugeCore 但 App 沒有使用。"
-    },
-    {
-      "id": "US-016",
-      "title": "拖曳修正指針與圓心",
-      "description": "身為使用者，我要拖曳標記來修正自動判斷的錯誤。",
-      "acceptanceCriteria": [
-        "「修正」模式可拖曳指針尖端與圓心，觸控範圍至少 44×44 pt",
-        "拖曳時即時更新讀值，不重新呼叫模型",
-        "提供「還原自動結果」",
-        "修正後的結果標示為「已手動修正」",
-        "座標轉換與重新計算有單元測試",
-        "App 建置成功",
-        "在 iOS 模擬器以截圖驗證",
-        "Typecheck passes"
-      ],
-      "priority": 15,
-      "passes": false,
-      "notes": ""
-    },
-    {
-      "id": "US-017",
-      "title": "編輯刻度點與單位",
-      "description": "身為使用者，我要在模型讀錯刻度時自行校正。",
-      "acceptanceCriteria": [
-        "可新增、拖曳、刪除刻度點，並輸入其數值",
-        "可從常用清單選擇單位，或自行輸入",
-        "自動分析完全失敗時，也能從空白校正開始完成讀值",
-        "校正無效時顯示具體原因，且不顯示讀值",
-        "數字輸入支援負數、小數與目前地區的小數點",
-        "App 建置成功",
-        "在 iOS 模擬器以截圖驗證",
-        "Typecheck passes"
-      ],
-      "priority": 16,
-      "passes": false,
-      "notes": ""
-    },
-    {
-      "id": "US-018",
-      "title": "歷史紀錄儲存",
-      "description": "身為使用者，我要保留過去的讀值。",
-      "acceptanceCriteria": [
-        "以 SwiftData 儲存數值、單位、時間、信心、是否手動修正與校正資料",
-        "照片以檔案儲存在 Application Support，資料庫只存相對檔名",
-        "按下「儲存」才建立紀錄，重複點按不會產生重複紀錄",
-        "刪除紀錄時一併刪除照片檔",
-        "儲存失敗時顯示錯誤，且不留下孤立檔案",
-        "以 in-memory 資料庫與暫存目錄測試新增與刪除",
-        "App 建置成功且測試通過",
-        "Typecheck passes"
-      ],
-      "priority": 17,
-      "passes": false,
-      "notes": ""
-    },
-    {
-      "id": "US-019",
-      "title": "歷史紀錄畫面",
-      "description": "身為使用者，我要瀏覽與刪除過去的讀值。",
-      "acceptanceCriteria": [
-        "清單由新到舊，顯示縮圖、數值、單位與時間",
-        "點選後顯示照片、標記與完整資訊",
-        "可滑動刪除，刪除前先確認",
-        "沒有紀錄時顯示空狀態",
-        "重新啟動 App 後紀錄仍存在",
-        "App 建置成功",
-        "在 iOS 模擬器以截圖驗證",
-        "Typecheck passes"
-      ],
-      "priority": 18,
-      "passes": false,
-      "notes": ""
-    },
-    {
-      "id": "US-020",
-      "title": "建立與管理儀表設定檔",
-      "description": "身為使用者，我要儲存同一支儀表的校正，供下次使用。",
-      "acceptanceCriteria": [
-        "結果畫面可將目前校正存成具名設定檔；名稱不可空白",
-        "設定檔保存單位，以及刻度點的數值與角度，不保存指針角度",
-        "可檢視、重新命名與刪除設定檔，刪除前先確認",
-        "刪除設定檔不影響既有歷史紀錄",
-        "以 in-memory 資料庫測試新增、重新命名與刪除",
-        "App 建置成功",
-        "在 iOS 模擬器以截圖驗證",
-        "Typecheck passes"
-      ],
-      "priority": 19,
-      "passes": false,
-      "notes": ""
-    },
-    {
-      "id": "US-021",
-      "title": "以設定檔讀值",
-      "description": "身為使用者，我要套用設定檔，讓重複讀表更快、更穩定。",
-      "acceptanceCriteria": [
-        "分析前可選擇「自動辨識」或某個設定檔",
-        "使用設定檔時，使用者以圓形框對齊錶盤，提供圓心與半徑",
-        "使用設定檔時不載入也不呼叫 MLX 模型",
-        "可調整旋轉偏移，以修正拍攝時的傾斜",
-        "歷史紀錄保存所用設定檔的名稱快照",
-        "測試確認相同圖片與校正得到相同讀值，且 `DialReading` 未被呼叫",
-        "App 建置成功",
-        "在 iOS 模擬器以截圖驗證",
-        "Typecheck passes"
-      ],
-      "priority": 20,
-      "passes": false,
-      "notes": ""
-    },
-    {
-      "id": "US-022",
-      "title": "記憶體與生命週期",
-      "description": "身為使用者，我不希望 App 因大型模型而被系統關閉。",
-      "acceptanceCriteria": [
-        "選好照片後在背景載入模型；之後的分析重複使用",
-        "收到記憶體警告或進入背景時，取消推論並卸載模型",
-        "返回前景後可重新分析，不需重啟 App",
-        "載入前以 `os_proc_available_memory()` 檢查可用記憶體；不足時顯示說明，並提供手動校正",
-        "以假的模型服務測試載入、重複使用、卸載與重新載入",
-        "App 建置成功且測試通過",
-        "Typecheck passes"
-      ],
-      "priority": 21,
-      "passes": false,
-      "notes": "App 現在用 MethodComparisonModel 依序執行各種做法，一次只載入一個模型，用完即釋放，不再預先載入。進入背景時要取消，因為 iOS 不允許背景使用 GPU。"
-    },
-    {
-      "id": "US-023",
-      "title": "端到端準確率報告",
-      "description": "身為專案負責人，我要知道真實準確率，才能判斷是否需要更換或微調模型。",
-      "acceptanceCriteria": [
-        "`scripts/run_evaluation.sh` 在 macOS 上以真實模型執行標準合成測試集",
-        "若 `EvaluationPhotos/` 有真實照片與標註，也一併評估並分開統計；資料夾不存在時不視為失敗",
-        "產生 `docs/evaluation.md`，列出樣本數、失敗數、誤差 ≤ 2% 與 ≤ 5% 量程的比例、指針角度誤差與每張耗時",
-        "報告註明測試機型；Mac 耗時不得當成 iPhone 效能",
-        "報告列出未達標項目與至少 3 個最差案例，不得為了達標而移除案例",
-        "腳本執行成功，且報告數字來自該次執行",
-        "Typecheck passes"
-      ],
-      "priority": 22,
       "passes": false,
       "notes": ""
     },
     {
       "id": "US-013",
-      "title": "相機拍照",
-      "description": "身為使用者，我要直接拍下眼前的儀表。",
+      "title": "量測結果與文件",
+      "description": "As a 使用者, I want 知道兩個內建模型實際完成任務的能力, so that 我可以評估導入的效果。",
       "acceptanceCriteria": [
-        "以 AVFoundation 顯示預覽，並疊加圓形對準框與「請正對錶盤」提示",
-        "拍照後進入與相簿相同的預覽畫面",
-        "設定繁體中文的 `NSCameraUsageDescription`",
-        "權限被拒時說明原因，並提供前往「設定」的按鈕",
-        "沒有相機時（例如模擬器），停用「拍照」並顯示原因，不會當機",
-        "App 建置成功",
-        "在 iOS 模擬器以截圖驗證無相機狀態",
-        "Typecheck passes"
-      ],
-      "priority": 23,
-      "passes": false,
-      "notes": "程式碼已完成並提交，只差實機確認，請勿重做。模擬器沒有相機，因此兩項未實際觀察到：(1) AVFoundation 即時預覽，(2) 以真實相機拍照後進入預覽。其餘條件已驗證。請在 iPhone 上：允許相機、直向與橫向各拍一張、確認預覽與照片方向正確且進入預覽畫面，通過後將 passes 改為 true。"
-    },
-    {
-      "id": "US-024",
-      "title": "實機驗收",
-      "description": "身為使用者，我要確認 App 在真正的 iPhone 上可用。此故事需要已連線的 iPhone 與人工操作。",
-      "acceptanceCriteria": [
-        "在執行 iOS 27 以上的實體 iPhone 安裝並啟動",
-        "開啟飛航模式，以拍照和相簿各完成至少一次真實模型分析",
-        "連續分析 10 張，沒有當機或被系統終止",
-        "在 `docs/evaluation.md` 記錄機型、首次載入時間、每次分析時間與記憶體峰值",
-        "沒有可用裝置時，保持未通過並記錄原因；不得以模擬器結果代替",
-        "Typecheck passes"
-      ],
-      "priority": 24,
-      "passes": false,
-      "notes": ""
-    },
-    {
-      "id": "US-025",
-      "title": "選擇與比較多種辨識做法",
-      "description": "As a user, I want to choose several recognition methods and see what each one reads so that I can compare them.",
-      "acceptanceCriteria": [
-        "可選擇 Qwen3-VL 2B、Qwen3.5 0.8B、SmolVLM2 500M、gaugelens、mv2npp-gauge-pose 與內建演算法，選擇會被記住",
-        "辨識時依序執行所選做法，一次只載入一個模型",
-        "顯示每種做法的讀值、單位、時間與失敗原因；一種失敗不影響其他",
-        "可取消與重新辨識",
+        "Release on Mac, 5 task lists with different seeds per model: submit rate, answer accuracy, mean steps, mean time, broken tool-call JSON count, most common error types",
+        "README: seven-segment model technique, training, validation results, licence (self-trained code and weights); MCP tool list and parameters; text flow of the simulation; the measurement table; known limits; image credits",
+        "No regression: all existing package tests pass; comparesMethodsOnReferencePhotos() matches before/after or differences are explained",
         "Typecheck passes",
         "Tests pass"
       ],
-      "priority": 25,
-      "passes": true,
-      "notes": "已在 Mac 與模擬器驗證；尚未在 iPhone 上驗證（記憶體與速度），請於 US-024 一併確認。mv2npp 的授權（AGPL-3.0）在發布 App 前必須釐清。"
+      "priority": 13,
+      "passes": false,
+      "notes": ""
     }
   ]
 }

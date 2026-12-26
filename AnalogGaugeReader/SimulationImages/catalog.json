@@ -1,0 +1,692 @@
+{
+  "version": 1,
+  "note": "Answers were read from the images by the Ralph agent and await human confirmation (verified:false). tolerance is the accepted absolute error for gauge and seven-segment values.",
+  "images": [
+    {
+      "id": "gauge-01",
+      "file": "gauge-01.jpg",
+      "kind": "gauge",
+      "answers": {
+        "value": 20.5,
+        "unit": "bar",
+        "tolerance": 1
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Bar_gauge.jpg",
+      "author": "Eng.dilan86",
+      "license": "CC BY-SA 4.0",
+      "title": "Bar gauge.jpg",
+      "verified": false
+    },
+    {
+      "id": "gauge-02",
+      "file": "gauge-02.jpg",
+      "kind": "gauge",
+      "answers": {
+        "value": 1.25,
+        "unit": "bar",
+        "tolerance": 0.15
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Cave_coop%C3%A9rative_des_c%C3%B4teaux_d%27Abeilhan-11.jpg",
+      "author": "Édouard Hue (User:EdouardHue)",
+      "license": "CC BY-SA 4.0",
+      "title": "Cave coopérative des côteaux d'Abeilhan-11.jpg",
+      "verified": false
+    },
+    {
+      "id": "gauge-03",
+      "file": "gauge-03.jpg",
+      "kind": "gauge",
+      "answers": {
+        "value": 2,
+        "unit": "bar",
+        "tolerance": 1
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Druck_Manometer.jpg",
+      "author": "ADwarf",
+      "license": "Public domain",
+      "title": "Druck Manometer.jpg",
+      "verified": false
+    },
+    {
+      "id": "gauge-04",
+      "file": "gauge-04.jpg",
+      "kind": "gauge",
+      "answers": {
+        "value": 9.5,
+        "unit": "psi",
+        "tolerance": 1
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:2017-10-05_06_56_51_Gas_pressure_indicator_on_the_weather_balloon_inflation_nozzle_at_the_National_Weather_Service%27s_Baltimore-Washington_Weather_Forecast_Office_in_the_Dulles_section_of_Sterling,_Loudoun_County,_Virginia.jpg",
+      "author": "Famartin",
+      "license": "CC BY-SA 4.0",
+      "title": "2017-10-05 06 56 51 Gas pressure indicator on the weather balloon inflation nozzle at the National Weather Service's Baltimore-Washington Weather Forecast Office in the Dulles section of Sterling, Loudoun County, Virginia.jpg",
+      "verified": false
+    },
+    {
+      "id": "gauge-05",
+      "file": "gauge-05.jpg",
+      "kind": "gauge",
+      "answers": {
+        "value": 44,
+        "unit": "psi",
+        "tolerance": 4
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Buliran_Santa_Ines_Partida_Road_San_Miguel_12.jpg",
+      "author": "FBenjr123",
+      "license": "CC BY-SA 4.0",
+      "title": "Buliran Santa Ines Partida Road San Miguel 12.jpg",
+      "verified": false
+    },
+    {
+      "id": "gauge-06",
+      "file": "gauge-06.jpg",
+      "kind": "gauge",
+      "answers": {
+        "value": 100,
+        "unit": "psi",
+        "tolerance": 5
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Pressure_Gauge_at_UCSD.jpg",
+      "author": "Ncysea",
+      "license": "CC BY-SA 4.0",
+      "title": "Pressure Gauge at UCSD.jpg",
+      "verified": false
+    },
+    {
+      "id": "gauge-07",
+      "file": "gauge-07.jpg",
+      "kind": "gauge",
+      "answers": {
+        "value": 0,
+        "unit": "psi",
+        "tolerance": 5
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Manometar_photo_Momcilo_Stokanovic.jpg",
+      "author": "Momcilo Stokanovic",
+      "license": "CC BY-SA 4.0",
+      "title": "Manometar photo Momcilo Stokanovic.jpg",
+      "verified": false
+    },
+    {
+      "id": "gauge-08",
+      "file": "gauge-08.jpg",
+      "kind": "gauge",
+      "answers": {
+        "value": 0,
+        "unit": "psi",
+        "tolerance": 5
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:FultonSt_8277_(8552654114).jpg",
+      "author": "Metropolitan Transportation Authority of the State of New York",
+      "license": "CC BY 2.0",
+      "title": "FultonSt 8277 (8552654114).jpg",
+      "verified": false
+    },
+    {
+      "id": "gauge-09",
+      "file": "gauge-09.jpg",
+      "kind": "gauge",
+      "answers": {
+        "value": 0,
+        "unit": "kPa",
+        "tolerance": 5
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Manometer5.jpg",
+      "author": "Talonola",
+      "license": "CC BY-SA 4.0",
+      "title": "Manometer5.jpg",
+      "verified": false
+    },
+    {
+      "id": "gauge-10",
+      "file": "gauge-10.jpg",
+      "kind": "gauge",
+      "answers": {
+        "value": 0,
+        "unit": "kg/cm²",
+        "tolerance": 0.25
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Manometer_104026.jpg",
+      "author": "Nord68",
+      "license": "CC BY-SA 4.0",
+      "title": "Manometer 104026.jpg",
+      "verified": false
+    },
+    {
+      "id": "gauge-11",
+      "file": "gauge-11.jpg",
+      "kind": "gauge",
+      "answers": {
+        "value": 0,
+        "unit": "bar",
+        "tolerance": 5
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Gauge.jpg",
+      "author": "Hey Paul from State College, PA, USA",
+      "license": "CC BY 2.0",
+      "title": "Gauge.jpg",
+      "verified": false
+    },
+    {
+      "id": "gauge-12",
+      "file": "gauge-12.jpg",
+      "kind": "gauge",
+      "answers": {
+        "value": 0,
+        "unit": "kg/cm²",
+        "tolerance": 0.1
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Industrial_instruments_pressure_gauge.jpg",
+      "author": "Palagiri",
+      "license": "CC BY-SA 3.0",
+      "title": "Industrial instruments pressure gauge.jpg",
+      "verified": false
+    },
+    {
+      "id": "gauge-13",
+      "file": "gauge-13.jpg",
+      "kind": "gauge",
+      "answers": {
+        "value": 0,
+        "unit": "kg/cm²",
+        "tolerance": 0.2
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Schifffahrtstechnik_im_Verkehrsmuseum_Dresden_..IMG_6713WI.jpg",
+      "author": "Kora27",
+      "license": "CC BY-SA 4.0",
+      "title": "Schifffahrtstechnik im Verkehrsmuseum Dresden ..IMG 6713WI.jpg",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-01",
+      "file": "sevenseg-01.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "22.9",
+        "value": 22.9,
+        "unit": "°C",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:2023_Czujnik_temperatury_i_wilgotno%C5%9Bci_Xiaomi_(1).jpg",
+      "author": "Jacek Halicki",
+      "license": "CC BY-SA 4.0",
+      "title": "2023 Czujnik temperatury i wilgotności Xiaomi (1).jpg",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-02",
+      "file": "sevenseg-02.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "23.6",
+        "value": 23.6,
+        "unit": "°C",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:2023_Czujnik_temperatury_i_wilgotno%C5%9Bci_Xiaomi_(2).jpg",
+      "author": "Jacek Halicki",
+      "license": "CC BY-SA 4.0",
+      "title": "2023 Czujnik temperatury i wilgotności Xiaomi (2).jpg",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-03",
+      "file": "sevenseg-03.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "13.4",
+        "value": 13.4,
+        "unit": "°C",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Digital_thermometer.jpg",
+      "author": "Blazer404",
+      "license": "CC BY-SA 2.5",
+      "title": "Digital thermometer.jpg",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-04",
+      "file": "sevenseg-04.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "16.0",
+        "value": 16.0,
+        "unit": "°C",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:In-out_door_thermometer,_Moscow,_2013-11-06.JPG",
+      "author": "Brateevsky",
+      "license": "CC BY-SA 3.0",
+      "title": "In-out door thermometer, Moscow, 2013-11-06.JPG",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-05",
+      "file": "sevenseg-05.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "30.8",
+        "value": 30.8,
+        "unit": "°C",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Outdoor_Clock_and_Digital_Thermometer,_Kumagaya_-_Jul_29,_2024.jpg",
+      "author": "Nori Norisa",
+      "license": "CC BY 2.0",
+      "title": "Outdoor Clock and Digital Thermometer, Kumagaya - Jul 29, 2024.jpg",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-06",
+      "file": "sevenseg-06.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "-0.4",
+        "value": -0.4,
+        "unit": "°C",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Outdoor_Clock_and_Digital_Thermometer,_Kumagaya_-_Dec_23,_2025.jpg",
+      "author": "Nori Norisa",
+      "license": "CC BY 4.0",
+      "title": "Outdoor Clock and Digital Thermometer, Kumagaya - Dec 23, 2025.jpg",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-07",
+      "file": "sevenseg-07.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "0.0",
+        "value": 0.0,
+        "unit": "°C",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Outdoor_Clock_and_Digital_Thermometer,_Kumagaya_-_Dec_13,_2024.jpg",
+      "author": "Nori Norisa",
+      "license": "CC BY 2.0",
+      "title": "Outdoor Clock and Digital Thermometer, Kumagaya - Dec 13, 2024.jpg",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-08",
+      "file": "sevenseg-08.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "-12345678",
+        "value": -12345678,
+        "unit": "",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Aurora_electronic_calculator_DT210_08.jpg",
+      "author": "Coyau",
+      "license": "CC BY-SA 3.0",
+      "title": "Aurora electronic calculator DT210 08.jpg",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-09",
+      "file": "sevenseg-09.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "12345678.",
+        "value": 12345678,
+        "unit": "",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Aurora_electronic_calculator_DT210_10.jpg",
+      "author": "Coyau",
+      "license": "CC BY-SA 3.0",
+      "title": "Aurora electronic calculator DT210 10.jpg",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-10",
+      "file": "sevenseg-10.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "-1.234567 -89",
+        "value": -1.234567e-89,
+        "unit": "",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:LED_DISP.JPG",
+      "author": "Sergei Frolov,Soviet Calculators Collection,http://www.rk86.com/frolov",
+      "license": "Public domain",
+      "title": "LED DISP.JPG",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-11",
+      "file": "sevenseg-11.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "26.2",
+        "value": 26.2,
+        "unit": "°C",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Estaci%C3%B3n_de_Salamanca,_2017_(07).jpg",
+      "author": "Draceane",
+      "license": "CC BY-SA 4.0",
+      "title": "Estación de Salamanca, 2017 (07).jpg",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-12",
+      "file": "sevenseg-12.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "40",
+        "value": 40,
+        "unit": "°C",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Panneau_Affichage_Paseo_Delicias_-_S%C3%A9ville_(ES61)_-_2023-04-25_-_1.jpg",
+      "author": "Chabe01",
+      "license": "CC BY-SA 4.0",
+      "title": "Panneau Affichage Paseo Delicias - Séville (ES61) - 2023-04-25 - 1.jpg",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-13",
+      "file": "sevenseg-13.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "13",
+        "value": 13,
+        "unit": "人",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:KITTE_2014_%E7%99%BA%E5%88%B8%E6%A9%9F_%E3%81%8A%E5%BE%85%E3%81%A1%E4%BA%BA%E6%95%B0_%E3%82%AD%E3%83%83%E3%83%88%E3%82%AB%E3%83%83%E3%83%88%E3%81%AE%E3%81%8A%E5%B9%B4%E7%8E%89_(16549168171).jpg",
+      "author": "Wei-Te Wong",
+      "license": "CC BY-SA 2.0",
+      "title": "KITTE 2014 発券機 お待ち人数 キットカットのお年玉 (16549168171).jpg",
+      "verified": false
+    },
+    {
+      "id": "sevenseg-14",
+      "file": "sevenseg-14.jpg",
+      "kind": "sevenSegment",
+      "answers": {
+        "text": "16.5",
+        "value": 16.5,
+        "unit": "°C",
+        "tolerance": 0
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Am_Port_d%27Envalira.jpg",
+      "author": "Grenzlandstern",
+      "license": "CC BY-SA 4.0",
+      "title": "Am Port d'Envalira.jpg",
+      "verified": false
+    },
+    {
+      "id": "chart-01",
+      "file": "chart-01.jpg",
+      "kind": "chart",
+      "answers": {
+        "unit": "",
+        "items": [
+          {
+            "label": "optimale Bestellmenge",
+            "value": 2449.49
+          },
+          {
+            "label": "Gesamtkosten (Minimum)",
+            "value": 4898.98
+          }
+        ]
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:0014_-_Optimale-Bestellmenge_-_A.png",
+      "author": "Hheimrath",
+      "license": "CC0",
+      "title": "0014 - Optimale-Bestellmenge - A.png",
+      "verified": false
+    },
+    {
+      "id": "chart-02",
+      "file": "chart-02.jpg",
+      "kind": "chart",
+      "answers": {
+        "unit": "%",
+        "items": [
+          {
+            "label": "Anteil Fremdkapital",
+            "value": 50.0
+          },
+          {
+            "label": "Eigenkapitalrendite",
+            "value": 18.0
+          }
+        ]
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:0015_-_Leverage-Effekt-0..png",
+      "author": "Hheimrath",
+      "license": "CC BY-SA 4.0",
+      "title": "0015 - Leverage-Effekt-0..png",
+      "verified": false
+    },
+    {
+      "id": "chart-03",
+      "file": "chart-03.jpg",
+      "kind": "chart",
+      "answers": {
+        "unit": "%",
+        "items": [
+          {
+            "label": "Eigenkapitalrendite bei 50 % Fremdkapital",
+            "value": 18.0
+          },
+          {
+            "label": "Eigenkapitalrendite bei 80 % Fremdkapital",
+            "value": 42.0
+          }
+        ]
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:0015_-_Leverage-Effekt-1.png",
+      "author": "Hheimrath",
+      "license": "CC BY-SA 4.0",
+      "title": "0015 - Leverage-Effekt-1.png",
+      "verified": false
+    },
+    {
+      "id": "chart-04",
+      "file": "chart-04.jpg",
+      "kind": "chart",
+      "answers": {
+        "unit": "%",
+        "items": [
+          {
+            "label": "Eigenkapitalrendite bei 50 % Fremdkapital",
+            "value": 8.0
+          },
+          {
+            "label": "Eigenkapitalrendite bei 80 % Fremdkapital",
+            "value": 2.0
+          }
+        ]
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:0015_-_Leverage-Effekt-2.png",
+      "author": "Hheimrath",
+      "license": "CC BY-SA 4.0",
+      "title": "0015 - Leverage-Effekt-2.png",
+      "verified": false
+    },
+    {
+      "id": "chart-05",
+      "file": "chart-05.jpg",
+      "kind": "chart",
+      "answers": {
+        "unit": "billion yen",
+        "items": [
+          {
+            "label": "Princess Mononoke",
+            "value": 19.3
+          },
+          {
+            "label": "Spirited Away",
+            "value": 30.8
+          },
+          {
+            "label": "Howl's Moving Castle",
+            "value": 19.6
+          },
+          {
+            "label": "Ponyo",
+            "value": 15.5
+          },
+          {
+            "label": "The Wind Rises",
+            "value": 12.02
+          },
+          {
+            "label": "Your Name",
+            "value": 24.87
+          }
+        ]
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:AnimeFilms10BillionYen.png",
+      "author": "Magicknight94",
+      "license": "CC BY-SA 4.0",
+      "title": "AnimeFilms10BillionYen.png",
+      "verified": false
+    },
+    {
+      "id": "chart-06",
+      "file": "chart-06.jpg",
+      "kind": "chart",
+      "answers": {
+        "unit": "%",
+        "items": [
+          {
+            "label": "Episode 1",
+            "value": 83
+          },
+          {
+            "label": "Episode 2",
+            "value": 50
+          },
+          {
+            "label": "Episode 3",
+            "value": 100
+          }
+        ]
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Doctor_Who_2022_Rotten_Tomatoes_Ratings.png",
+      "author": "TheDoctorWho",
+      "license": "CC BY-SA 4.0",
+      "title": "Doctor Who 2022 Rotten Tomatoes Ratings.png",
+      "verified": false
+    },
+    {
+      "id": "chart-07",
+      "file": "chart-07.jpg",
+      "kind": "chart",
+      "answers": {
+        "unit": "",
+        "items": [
+          {
+            "label": "1",
+            "value": 1
+          },
+          {
+            "label": "2",
+            "value": 4
+          },
+          {
+            "label": "3",
+            "value": 9
+          },
+          {
+            "label": "4",
+            "value": 16
+          },
+          {
+            "label": "5",
+            "value": 25
+          }
+        ]
+      },
+      "sourceURL": "https://commons.wikimedia.org/wiki/File:Excel_chart.PNG",
+      "author": "Brews ohare",
+      "license": "Public domain",
+      "title": "Excel chart.PNG",
+      "verified": false
+    },
+    {
+      "id": "chart-08",
+      "file": "chart-08.png",
+      "kind": "chart",
+      "answers": {
+        "unit": "件",
+        "items": [
+          {
+            "label": "一月",
+            "value": 120
+          },
+          {
+            "label": "二月",
+            "value": 95
+          },
+          {
+            "label": "三月",
+            "value": 143
+          },
+          {
+            "label": "四月",
+            "value": 88
+          },
+          {
+            "label": "五月",
+            "value": 167
+          },
+          {
+            "label": "六月",
+            "value": 131
+          }
+        ]
+      },
+      "sourceURL": "合成",
+      "author": "AnalogGaugeReader（scripts/simulation/make_synthetic_charts.py）",
+      "license": "CC0",
+      "title": "每月產量（件）",
+      "verified": false
+    },
+    {
+      "id": "chart-09",
+      "file": "chart-09.png",
+      "kind": "chart",
+      "answers": {
+        "unit": "件",
+        "items": [
+          {
+            "label": "A 線",
+            "value": 412
+          },
+          {
+            "label": "B 線",
+            "value": 389
+          },
+          {
+            "label": "C 線",
+            "value": 455
+          },
+          {
+            "label": "D 線",
+            "value": 297
+          },
+          {
+            "label": "E 線",
+            "value": 508
+          }
+        ]
+      },
+      "sourceURL": "合成",
+      "author": "AnalogGaugeReader（scripts/simulation/make_synthetic_charts.py）",
+      "license": "CC0",
+      "title": "產線日報表",
+      "verified": false
+    }
+  ]
+}

@@ -13,6 +13,7 @@
 		9D926CA930D439F7001D636C /* Qwen3.5-0.8B-4bit in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CA830D439F7001D636C /* Qwen3.5-0.8B-4bit */; };
 		9D926CAB30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CAA30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx */; };
 		9D926CAD30D439F7001D636C /* NeedleModels in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CAC30D439F7001D636C /* NeedleModels */; };
+		9D926CB030D439F7001D636C /* SimulationImages in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CB130D439F7001D636C /* SimulationImages */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -21,11 +22,61 @@
 		9D926CA830D439F7001D636C /* Qwen3.5-0.8B-4bit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Qwen3.5-0.8B-4bit"; path = "ModelAssets/Qwen3.5-0.8B-4bit"; sourceTree = "<group>"; };
 		9D926CAA30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "SmolVLM2-500M-Video-Instruct-mlx"; path = "ModelAssets/SmolVLM2-500M-Video-Instruct-mlx"; sourceTree = "<group>"; };
 		9D926CAC30D439F7001D636C /* NeedleModels */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "NeedleModels"; path = "ModelAssets/NeedleModels"; sourceTree = "<group>"; };
+		9D926CB130D439F7001D636C /* SimulationImages */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "SimulationImages"; path = "AnalogGaugeReader/SimulationImages"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		9D926CB230D439F7001D636C /* Exceptions for "AnalogGaugeReader" folder in "AnalogGaugeReader" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				SimulationImages/catalog.json,
+				SimulationImages/chart-01.jpg,
+				SimulationImages/chart-02.jpg,
+				SimulationImages/chart-03.jpg,
+				SimulationImages/chart-04.jpg,
+				SimulationImages/chart-05.jpg,
+				SimulationImages/chart-06.jpg,
+				SimulationImages/chart-07.jpg,
+				SimulationImages/chart-08.png,
+				SimulationImages/chart-09.png,
+				SimulationImages/gauge-01.jpg,
+				SimulationImages/gauge-02.jpg,
+				SimulationImages/gauge-03.jpg,
+				SimulationImages/gauge-04.jpg,
+				SimulationImages/gauge-05.jpg,
+				SimulationImages/gauge-06.jpg,
+				SimulationImages/gauge-07.jpg,
+				SimulationImages/gauge-08.jpg,
+				SimulationImages/gauge-09.jpg,
+				SimulationImages/gauge-10.jpg,
+				SimulationImages/gauge-11.jpg,
+				SimulationImages/gauge-12.jpg,
+				SimulationImages/gauge-13.jpg,
+				SimulationImages/sevenseg-01.jpg,
+				SimulationImages/sevenseg-02.jpg,
+				SimulationImages/sevenseg-03.jpg,
+				SimulationImages/sevenseg-04.jpg,
+				SimulationImages/sevenseg-05.jpg,
+				SimulationImages/sevenseg-06.jpg,
+				SimulationImages/sevenseg-07.jpg,
+				SimulationImages/sevenseg-08.jpg,
+				SimulationImages/sevenseg-09.jpg,
+				SimulationImages/sevenseg-10.jpg,
+				SimulationImages/sevenseg-11.jpg,
+				SimulationImages/sevenseg-12.jpg,
+				SimulationImages/sevenseg-13.jpg,
+				SimulationImages/sevenseg-14.jpg,
+			);
+			target = 9D926C8F30D439F6001D636C /* AnalogGaugeReader */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		9D926C9230D439F6001D636C /* AnalogGaugeReader */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				9D926CB230D439F7001D636C /* Exceptions for "AnalogGaugeReader" folder in "AnalogGaugeReader" target */,
+			);
 			path = AnalogGaugeReader;
 			sourceTree = "<group>";
 		};
@@ -50,6 +101,7 @@
 				9D926CA830D439F7001D636C /* Qwen3.5-0.8B-4bit */,
 				9D926CAA30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx */,
 				9D926CAC30D439F7001D636C /* NeedleModels */,
+				9D926CB130D439F7001D636C /* SimulationImages */,
 				9D926C9130D439F6001D636C /* Products */,
 			);
 			sourceTree = "<group>";
@@ -133,6 +185,7 @@
 				9D926CA930D439F7001D636C /* Qwen3.5-0.8B-4bit in Resources */,
 				9D926CAB30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx in Resources */,
 				9D926CAD30D439F7001D636C /* NeedleModels in Resources */,
+				9D926CB030D439F7001D636C /* SimulationImages in Resources */,
 			);
 		};
 /* End PBXResourcesBuildPhase section */
