@@ -32,6 +32,7 @@
 - Task photos: `AnalogGaugeReader/SimulationImages/` + `catalog.json`, decoded by `SimulationCatalog` (`GaugeCore`). In the app: `Bundle.main.url(forResource: "SimulationImages", withExtension: nil)` (folder reference). Every file added to that folder must ALSO be listed as `SimulationImages/<file>,` in the `membershipExceptions` of the synchronized-group exception set in project.pbxproj, otherwise Xcode copies it a second time to the bundle root (`everyFileIsExcludedFromTheSynchronizedGroup()` checks this). Listing just the folder name does not work.
 - Wikimedia Commons downloads: the API and the standard thumbnail widths (330, 960, 1280 px) are fast with curl; ORIGINAL files and non-standard thumbnail widths get HTTP 429 and stall for minutes. Python urllib downloads were throttled too, curl was not.
 - Old dial photos: the pointer is the long thin end; the short wide spade/disc is the counterweight. Many Commons gauge photos are at rest (reading 0).
+- Seven-segment data: `scripts/sevenseg/setup.sh` makes the git-ignored `scripts/sevenseg/.venv` (Python 3.12, pinned `requirements.txt`; add torch/coremltools pins there, torch 2.7 + coremltools 9 + numpy 2.2.6 as in convert_needle_models.sh). `generate.py --split train --count 20000 --seed 1` / `--split val --count 2000 --seed 2` writes git-ignored `TrainingData/sevenseg/<split>/{images,labels}` (320x320 JPEG, YOLO labels; classes 0-9, '.'=10, '-'=11). Letterbox bars use grey 114 (`LETTERBOX_GREY`); the Swift reader should pad with the same. Check labels by eye with `preview.py <split dir> <out dir> 20`.
 
 ---
 
@@ -54,4 +55,17 @@ Started: 2026年12月27日 星期日 04時16分23秒 CST
   - See the three new Codebase Patterns (SimulationImages exceptions, Commons download throttling, pointer vs counterweight).
   - The answers schema: gauge/sevenSegment `{value, unit, tolerance}` (+ `text` exactly as displayed for seven-seg); chart `{unit, items:[{label, value}]}`. US-009 tasks should grade against these.
   - Chart answers for chart-01…04 (German finance charts) are the labelled points, e.g. "Eigenkapitalrendite bei 80 % Fremdkapital" -> 42.
+---
+
+## 2026-12-27 06:40 - US-002
+- `scripts/sevenseg/generate.py`: draws seven-segment glyphs as polygons (no fonts), 12 classes (0-9 = 0-9, '.' = 10, '-' = 11). Random per image: 1-6 digits, optional decimal point (55% of rows with >=2 digits, rare trailing dot), leading minus (30%), 15% two-row displays, extra blank leading cells; LCD grey/greenish with dark ink or LED red/green/blue on black (with glow); segment thickness, gap, bevel/rect shape, slant 3-13 deg, ghost segments (55%), round/square dot; bezel, rotation + perspective, plain/noise/gradient background with clutter lines/rectangles, letterbox bars (30%), glare, gaussian/motion blur, noise, brightness, some greyscale, JPEG quality 35-95.
+- Output: TrainingData/sevenseg/train (20,000 images, seed 1) and val (2,000, seed 2), 320x320 JPEG + YOLO txt, meta.json, classes.txt. Train class counts: digits ~8,000-8,400 each, '.' 11,089, '-' 6,984; no invalid boxes. Image i depends only on (seed, i): re-generating val 0-4 gave byte-identical files. Takes ~4 min for 20k on this Mac (multiprocessing); writes are atomic, so a stopped run resumes.
+- Box rule: the tight box around the LIT segments (a '1' is narrow, '-' is flat); the dot box is the dot enlarged by half its size on each side.
+- Inspected 20 previews (`preview.py TrainingData/sevenseg/val /tmp/ss-prev 20`, val 000000-000019: e.g. 388.86, 0282., -12 with 1., 11.035, 64034.5, -77.81, -869 as -8.69, 97480 with dot): every box sits on its character with the right class, dots and minus included. A first trial showed the dot overlapping the next digit with thick segments; fixed by making the cell gap always >= dot diameter + margin, then re-checked.
+- `requirements.txt` (numpy 2.2.6, opencv-python-headless 5.1.0.95), `setup.sh` (python3.12 venv); `.gitignore` adds TrainingData/ and scripts/sevenseg/.venv/.
+- Checks: app build `** BUILD SUCCEEDED **` (no Swift changes); py_compile OK.
+- Files: scripts/sevenseg/{generate.py,preview.py,requirements.txt,setup.sh}, .gitignore
+- **Learnings for future iterations:**
+  - On small displays the dot is only 1-3 px at 320 px; if US-003 misses dots, consider a minimum dot box size or a larger input, not a different val set.
+  - Real displays sometimes have more than 6 digits (sevenseg-10 has 7 + 2); the generator caps a row at 6 (+ minus) per the PRD.
 ---

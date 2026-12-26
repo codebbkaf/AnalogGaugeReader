@@ -3,3 +3,7 @@
 ModelAssets/
 __pycache__/
 .swiftpm/
+
+# Seven-segment training data (US-002) and its Python environment
+TrainingData/
+scripts/sevenseg/.venv/

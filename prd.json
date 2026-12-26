@@ -35,8 +35,8 @@
         "Typecheck passes"
       ],
       "priority": 2,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "scripts/sevenseg/generate.py (polygon glyphs, 320x320 JPEG, YOLO labels) -> git-ignored TrainingData/sevenseg/{train seed 1: 20000, val seed 2: 2000}. 20 val previews (preview.py) inspected: all boxes correct."
     },
     {
       "id": "US-003",

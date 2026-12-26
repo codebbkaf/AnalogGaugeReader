@@ -1,0 +1,3 @@
+# Python 3.12 (python3.12 -m venv scripts/sevenseg/.venv); see scripts/sevenseg/setup.sh.
+numpy==2.2.6
+opencv-python-headless==5.1.0.95
