@@ -14,6 +14,7 @@
 		9D926CAB30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CAA30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx */; };
 		9D926CAD30D439F7001D636C /* NeedleModels in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CAC30D439F7001D636C /* NeedleModels */; };
 		9D926CB030D439F7001D636C /* SimulationImages in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CB130D439F7001D636C /* SimulationImages */; };
+		9D926CB330D439F7001D636C /* SevenSegmentDetector.mlpackage in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CB430D439F7001D636C /* SevenSegmentDetector.mlpackage */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -23,6 +24,7 @@
 		9D926CAA30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "SmolVLM2-500M-Video-Instruct-mlx"; path = "ModelAssets/SmolVLM2-500M-Video-Instruct-mlx"; sourceTree = "<group>"; };
 		9D926CAC30D439F7001D636C /* NeedleModels */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "NeedleModels"; path = "ModelAssets/NeedleModels"; sourceTree = "<group>"; };
 		9D926CB130D439F7001D636C /* SimulationImages */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "SimulationImages"; path = "AnalogGaugeReader/SimulationImages"; sourceTree = "<group>"; };
+		9D926CB430D439F7001D636C /* SevenSegmentDetector.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; name = "SevenSegmentDetector.mlpackage"; path = "ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -102,6 +104,7 @@
 				9D926CAA30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx */,
 				9D926CAC30D439F7001D636C /* NeedleModels */,
 				9D926CB130D439F7001D636C /* SimulationImages */,
+				9D926CB430D439F7001D636C /* SevenSegmentDetector.mlpackage */,
 				9D926C9130D439F6001D636C /* Products */,
 			);
 			sourceTree = "<group>";
@@ -186,6 +189,7 @@
 				9D926CAB30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx in Resources */,
 				9D926CAD30D439F7001D636C /* NeedleModels in Resources */,
 				9D926CB030D439F7001D636C /* SimulationImages in Resources */,
+				9D926CB330D439F7001D636C /* SevenSegmentDetector.mlpackage in Resources */,
 			);
 		};
 /* End PBXResourcesBuildPhase section */
@@ -239,6 +243,9 @@
 				"$(SRCROOT)/ModelAssets/NeedleModels/GaugePose.mlmodelc/weights/weight.bin",
 				"$(SRCROOT)/ModelAssets/NeedleModels/NOTICE.txt",
 				"$(SRCROOT)/ModelAssets/NeedleModels/GaugelensPoints-LICENSE.txt",
+				"$(SRCROOT)/ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage/Manifest.json",
+				"$(SRCROOT)/ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+				"$(SRCROOT)/ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
 			);
 			name = "Check Model Files";
 			shellPath = /bin/sh;
@@ -249,7 +256,7 @@
 				"while [ \"$i\" -lt \"$SCRIPT_INPUT_FILE_COUNT\" ]; do",
 				"  eval \"file=\\\"\\$SCRIPT_INPUT_FILE_$i\\\"\"",
 				"  if [ ! -s \"$file\" ]; then",
-				"    echo \"error: Model file missing: $file. Run scripts/download_model.sh and scripts/convert_needle_models.sh, then build again.\"",
+				"    echo \"error: Model file missing: $file. Run scripts/download_model.sh and scripts/convert_needle_models.sh (the seven-segment model is in git), then build again.\"",
 				"    missing=1",
 				"  fi",
 				"  i=$((i + 1))",

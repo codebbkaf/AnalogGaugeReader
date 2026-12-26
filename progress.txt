@@ -33,6 +33,7 @@
 - Wikimedia Commons downloads: the API and the standard thumbnail widths (330, 960, 1280 px) are fast with curl; ORIGINAL files and non-standard thumbnail widths get HTTP 429 and stall for minutes. Python urllib downloads were throttled too, curl was not.
 - Old dial photos: the pointer is the long thin end; the short wide spade/disc is the counterweight. Many Commons gauge photos are at rest (reading 0).
 - Seven-segment data: `scripts/sevenseg/setup.sh` makes the git-ignored `scripts/sevenseg/.venv` (Python 3.12, pinned `requirements.txt`; add torch/coremltools pins there, torch 2.7 + coremltools 9 + numpy 2.2.6 as in convert_needle_models.sh). `generate.py --split train --count 20000 --seed 1` / `--split val --count 2000 --seed 2` writes git-ignored `TrainingData/sevenseg/<split>/{images,labels}` (320x320 JPEG, YOLO labels; classes 0-9, '.'=10, '-'=11). Letterbox bars use grey 114 (`LETTERBOX_GREY`); the Swift reader should pad with the same. Check labels by eye with `preview.py <split dir> <out dir> 20`.
+- Seven-segment model: `ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage` is COMMITTED (`.gitignore` exception `!ModelAssets/SevenSegment/`); it is in the Resources phase as a file reference, and Xcode compiles it to `SevenSegmentDetector.mlmodelc` at the bundle ROOT (`Bundle.main.url(forResource: "SevenSegmentDetector", withExtension: "mlmodelc")`). Interface, decoding rules (threshold 0.3, digit-only suppression, letterbox grey 114, centre = (cell + offset) * 4) and retrain/export commands: `scripts/sevenseg/README.md`; the Python reference decoder is `model.decode`. Training runs in resumable pieces: `train.py ... --max-minutes 7.5` (about 100 s per epoch).
 
 ---
 
@@ -68,4 +69,20 @@ Started: 2026年12月27日 星期日 04時16分23秒 CST
 - **Learnings for future iterations:**
   - On small displays the dot is only 1-3 px at 320 px; if US-003 misses dots, consider a minimum dot box size or a larger input, not a different val set.
   - Real displays sometimes have more than 6 digits (sevenseg-10 has 7 + 2); the generator caps a row at 6 (+ minus) per the PRD.
+---
+
+## 2026-12-27 08:20 - US-003
+- `scripts/sevenseg/model.py`: own CenterNet-style single-stage anchor-free detector (ResNet-like backbone with strides 2-32, FPN to stride 4, heads: 12-class heatmap + box (ox, oy, w, h)), 2,580,440 params; `DeployNet` adds sigmoid and 3x3 peak filtering inside the model; `decode` is the reference decoder.
+- `scripts/sevenseg/train.py`: focal loss + L1 offset + 0.1 L1 size, elliptical Gaussians, AdamW 2e-3 cosine, batch 64, 36 epochs, seed 7, GPU augmentation (channel shuffle, grey, contrast); resumable (`last.pt`, `--max-minutes`), uint8 cache of the JPEGs, `--eval-only`. Ran in 6 foreground pieces: 60.7 min total on M3 Max MPS.
+- Results on synthetic val (2,000 images, best epoch 33, threshold 0.3): PyTorch char accuracy 98.47%, dot recall 97.49%, minus recall 99.56%, image exact 96.05%; Core ML on all 2,000 images: 98.46% / 97.49% / 99.56%.
+- Decoder rule found during training: without suppression, precision was ~97% (char acc ~96.9%) because an unclear digit gets a second, lower-scoring class peak at the same place. A digit is now dropped when its centre lies inside a kept digit's box or vice versa; '.' and '-' are exempt (suppressing them too cut dot recall to 84%). Note: log.json epochs 0-10 were scored without this rule.
+- `scripts/sevenseg/export_coreml.py` (coremltools 9, float16 mlprogram, iOS 17, ImageType RGB scale 1/255, outputs `heatmap` 1x12x80x80 and `box` 1x4x80x80, metadata with classes/stride/grey/threshold): 5.2 MB; on 50 val images same detections on all 50, max score diff 0.005, centre diff 0.00 px.
+- Xcode: file reference + Resources build file for the mlpackage, its 3 files in the inputPaths of "Check Model Files" (error message updated). Built .app contains `SevenSegmentDetector.mlmodelc` at the root (CoreMLModelCompile step seen in the log).
+- `.gitignore`: `ModelAssets/*` + `!ModelAssets/SevenSegment/`; `requirements.txt` pins torch 2.7.0, coremltools 9.0, pillow 12.0.0. README.md documents everything.
+- Checks: app build `** BUILD SUCCEEDED **`. No Swift code changed, so package tests were not run.
+- Files: scripts/sevenseg/{model.py,train.py,export_coreml.py,README.md,requirements.txt}, ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage, .gitignore, AnalogGaugeReader.xcodeproj/project.pbxproj, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - Quick peek at the 14 real seven-seg photos (whole photo letterboxed to 320): the display digits often appear (sevenseg-09 exactly "12345678.", sevenseg-08 contains "12345678", 01 gives "229" for 22.9), but other printing on the device adds many extra characters and small dots get missed. US-005 will likely need to pick the main row (largest/most confident aligned characters) or a crop, before blaming the model.
+  - Threshold 0.2 scores slightly higher on val (98.53%, dot 97.9%), but 0.3 was fixed beforehand and is the one documented.
+  - torch 2.7 `torch.load` defaults to weights_only=True; our own checkpoints hold numpy scalars, so load them with weights_only=False.
 ---

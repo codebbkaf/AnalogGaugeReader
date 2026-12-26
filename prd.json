@@ -53,8 +53,8 @@
         "Typecheck passes"
       ],
       "priority": 3,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "CenterNet-style detector, 2.58M params, 320x320 RGB letterboxed grey 114; 60.7 min on M3 Max MPS (seed 7). Val (Core ML): char acc 98.46%, dot recall 97.49%, minus recall 99.56% with digit-only suppression in the decoder (see scripts/sevenseg/README.md). mlpackage 5.2 MB, compiled by Xcode to SevenSegmentDetector.mlmodelc in the bundle root. Real photos give extra detections from surrounding print: US-005 must handle it."
     },
     {
       "id": "US-004",
