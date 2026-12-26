@@ -34,6 +34,7 @@
 - Old dial photos: the pointer is the long thin end; the short wide spade/disc is the counterweight. Many Commons gauge photos are at rest (reading 0).
 - Seven-segment data: `scripts/sevenseg/setup.sh` makes the git-ignored `scripts/sevenseg/.venv` (Python 3.12, pinned `requirements.txt`; add torch/coremltools pins there, torch 2.7 + coremltools 9 + numpy 2.2.6 as in convert_needle_models.sh). `generate.py --split train --count 20000 --seed 1` / `--split val --count 2000 --seed 2` writes git-ignored `TrainingData/sevenseg/<split>/{images,labels}` (320x320 JPEG, YOLO labels; classes 0-9, '.'=10, '-'=11). Letterbox bars use grey 114 (`LETTERBOX_GREY`); the Swift reader should pad with the same. Check labels by eye with `preview.py <split dir> <out dir> 20`.
 - Seven-segment model: `ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage` is COMMITTED (`.gitignore` exception `!ModelAssets/SevenSegment/`); it is in the Resources phase as a file reference, and Xcode compiles it to `SevenSegmentDetector.mlmodelc` at the bundle ROOT (`Bundle.main.url(forResource: "SevenSegmentDetector", withExtension: "mlmodelc")`). Interface, decoding rules (threshold 0.3, digit-only suppression, letterbox grey 114, centre = (cell + offset) * 4) and retrain/export commands: `scripts/sevenseg/README.md`; the Python reference decoder is `model.decode`. Training runs in resumable pieces: `train.py ... --max-minutes 7.5` (about 100 s per epoch).
+- Seven-segment decoding: `SevenSegmentDecoder().decode([SevenSegmentCharacter])` (`GaugeCore`) -> `SevenSegmentReading`. Boxes are image pixels, origin TOP-left; `SevenSegmentCharacter(classIndex:box:confidence:)` takes the model's class index. It also does the digit-overlap suppression, so the reader (US-005) may pass the raw thresholded peaks. `text` joins lines with "\n"; `value` is the main line's (tallest digits).
 
 ---
 
@@ -85,4 +86,15 @@ Started: 2026年12月27日 星期日 04時16分23秒 CST
   - Quick peek at the 14 real seven-seg photos (whole photo letterboxed to 320): the display digits often appear (sevenseg-09 exactly "12345678.", sevenseg-08 contains "12345678", 01 gives "229" for 22.9), but other printing on the device adds many extra characters and small dots get missed. US-005 will likely need to pick the main row (largest/most confident aligned characters) or a crop, before blaming the model.
   - Threshold 0.2 scores slightly higher on val (98.53%, dot 97.9%), but 0.3 was fixed beforehand and is the one documented.
   - torch 2.7 `torch.load` defaults to weights_only=True; our own checkpoints hold numpy scalars, so load them with weights_only=False.
+---
+
+## 2026-12-27 06:55 - US-004
+- `GaugeCore/SevenSegmentDecoder.swift`: `SevenSegmentCharacter` (symbol digit/dot/minus, box, confidence; init from the model's class index 0-11), `SevenSegmentReading` (text, value, confidence, lines[text, value, confidence, characters, box], mainLineIndex) and `SevenSegmentDecoder` (minimumConfidence 0, overlapIoU 0.3, misplacedPenalty 0.8).
+- Rules: invalid/weak boxes ignored; overlap = centre of one inside the other or IoU > 0.3, keep the more confident (dots only compete with dots, since a dot may sit inside its digit's lower-right corner); rows from digits by vertical overlap >= 50% of the smaller height, '-' joins the row holding its centre, '.' the same with 25% slack below; per row sort by centre x; '-' kept only before the first digit (the one nearest the digits); '.' kept only right after a digit, at most one per line (most confident); each mark dropped by these rules (or fitting no row) multiplies confidence by 0.8. Trailing dot allowed ("12345678." -> 12345678).
+- Tests: `SevenSegmentDecoderTests`, 16 tests (empty input, dot in the box's lower right, two dots, minus in the middle, two-line display, main line choice, tilted row, overlaps, stray marks, invalid input, class indices, number parsing).
+- Checks: app build `** BUILD SUCCEEDED **`; package tests `** TEST SUCCEEDED **` (504 passed, 0 failed) with the 7-minute `readsDialsOfSyntheticGauges()` skipped per the patterns (no MLX code touched).
+- Files: Packages/GaugeKit/Sources/GaugeCore/SevenSegmentDecoder.swift, Packages/GaugeKit/Tests/GaugeCoreTests/SevenSegmentDecoderTests.swift, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - A row with two numbers ("-1.234567 -89" on sevenseg-10) decodes as ONE number: the second minus is dropped as misplaced. If US-005 needs both, split a row at large horizontal gaps before decoding, not inside the minus rule.
+  - `mainLineIndex` is the line with the tallest digits, a first answer to the "pick the main row" problem noted in US-003; extra printed text on real devices may still form its own lines.
 ---

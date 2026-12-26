@@ -68,8 +68,8 @@
         "Tests pass"
       ],
       "priority": 4,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "SevenSegmentDecoder + SevenSegmentReading (lines, mainLineIndex = line with tallest digits; value = main line's value). 16 unit tests."
     },
     {
       "id": "US-005",
