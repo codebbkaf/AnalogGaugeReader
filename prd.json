@@ -185,8 +185,8 @@
         "Tests pass"
       ],
       "priority": 11,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Format: mlx-swift-lm built-in ToolCallFormat.qwen35 parser per <tool_call> block (Qwen3-VL wrote JSON, Qwen3.5 wrote XML <function=>); rejected blocks still passed to TaskAgent. Real-model run seed 3: Qwen3-VL 2/4 (submitted, 14 steps), Qwen3.5 1/4 (submitted, but skipped the reading tools and invented answers). TaskAgent's skip/refusal messages now name the next open task or say to submit."
     },
     {
       "id": "US-012",

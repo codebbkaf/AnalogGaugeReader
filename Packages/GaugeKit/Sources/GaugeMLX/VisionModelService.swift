@@ -63,7 +63,13 @@ public actor VisionModelService {
     private let configuration: Configuration
     /// Holds the model once finished. Callers share it, so the model is loaded only once.
     private var loading: Task<ModelContainer, any Error>?
-    private var requests: [UUID: Task<Response, any Error>] = [:]
+    /// Running requests, so that `unload()` can cancel them and wait until they stop.
+    private var requests: [UUID: RunningRequest] = [:]
+
+    private struct RunningRequest: Sendable {
+        let cancel: @Sendable () -> Void
+        let wait: @Sendable () async -> Void
+    }
 
     public init(modelDirectory: URL, configuration: Configuration = .init()) {
         self.modelDirectory = modelDirectory
@@ -85,15 +91,25 @@ public actor VisionModelService {
     ) async throws -> Response {
         try Task.checkCancellation()
         let image = try image.scaledDown(toFit: min(maxImageSide, configuration.maxImageSide))
+        return try await perform { context in
+            try await Self.generate(prompt: prompt, image: image, maxTokens: maxTokens, in: context)
+        }
+    }
 
+    /// Runs `action` with the loaded model (loading it first if needed), as one request that
+    /// `unload()` cancels and waits for, like `respond`. For other kinds of prompts, such as
+    /// `MLXToolCallingModel`'s text-only conversations.
+    func perform<R: Sendable>(
+        _ action: @escaping @Sendable (ModelContext) async throws -> R
+    ) async throws -> R {
+        try Task.checkCancellation()
         let id = UUID()
         let request = Task {
             let container = try await self.container()
             try Task.checkCancellation()
-            return try await Self.generate(
-                prompt: prompt, image: image, maxTokens: maxTokens, in: container)
+            return try await container.perform { context in try await action(context) }
         }
-        requests[id] = request
+        requests[id] = RunningRequest(cancel: { request.cancel() }, wait: { _ = await request.result })
         defer { requests[id] = nil }
         return try await withTaskCancellationHandler {
             try await request.value
@@ -109,7 +125,7 @@ public actor VisionModelService {
         self.loading = nil
         let requests = Array(self.requests.values)
         for request in requests { request.cancel() }
-        for request in requests { _ = await request.result }
+        for request in requests { await request.wait() }
         await Self.waitUntilLoaded(loading)
         MLX.Memory.clearCache()
     }
@@ -154,9 +170,9 @@ public actor VisionModelService {
     }
 
     private static func generate(
-        prompt: String, image: CGImage, maxTokens: Int, in container: ModelContainer
+        prompt: String, image: CGImage, maxTokens: Int, in context: ModelContext
     ) async throws -> Response {
-        try await container.perform { context in
+        do {
             let input = try await context.processor.prepare(
                 input: UserInput(prompt: prompt, images: [.ciImage(CIImage(cgImage: image))]))
             try Task.checkCancellation()

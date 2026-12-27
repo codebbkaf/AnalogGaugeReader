@@ -293,8 +293,8 @@ public struct TaskAgent: Sendable {
         }
         if let task, run.skipped.contains(task) {
             let message = """
-                任務 \(task) 已跳過，請處理其他任務或呼叫 submit_task_list。\
-                Task \(task) was skipped; work on another task or call submit_task_list.
+                任務 \(task) 已跳過，不要再處理它。Task \(task) was skipped; do not work on it again. \
+                \(run.nextStepHint())
                 """
             run.emit(.error(step: step, message: message))
             run.emit(.toolResult(step: step, name: call.name, result: message, isError: true))
@@ -369,6 +369,20 @@ public struct TaskAgent: Sendable {
             return nil
         }
 
+        /// What the model should do now: the next open task, or submitting the list. Small models
+        /// otherwise keep retrying a skipped task until the step limit.
+        func nextStepHint() -> String {
+            let open = tasks.filter { filled[$0.taskID] == nil && !skipped.contains($0.taskID) }
+            guard let next = open.first else {
+                return "其他任務都已處理完，現在請呼叫 submit_task_list。All other tasks are done: call submit_task_list now."
+            }
+            let ids = open.map(\.taskID).joined(separator: ", ")
+            return """
+                還沒填的任務 Open tasks: \(ids)。下一個 Next: \(next.taskID)（image_id \(next.imageID)）。\
+                全部處理完後呼叫 submit_task_list。Then call submit_task_list.
+                """
+        }
+
         mutating func recordFailure(of task: String?) {
             guard let task, !skipped.contains(task) else { return }
             let count = failures[task, default: 0] + 1
@@ -380,9 +394,8 @@ public struct TaskAgent: Sendable {
                 AgentMessage(
                     role: .user,
                     content: """
-                        任務 \(task) 連續失敗 \(count) 次，已跳過。請處理下一個任務；全部處理完後呼叫 submit_task_list。\
-                        Task \(task) failed \(count) times in a row and is skipped. Go on with the next task, \
-                        then call submit_task_list.
+                        任務 \(task) 連續失敗 \(count) 次，已跳過。Task \(task) failed \(count) times in a row \
+                        and is skipped. \(nextStepHint())
                         """))
         }
     }

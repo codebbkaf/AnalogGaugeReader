@@ -163,6 +163,38 @@ private func wellBehavedStep(_ messages: [AgentMessage]) -> ModelResponse {
         await server.stop()
     }
 
+    @Test func scriptedModelForTheSimulatorCompletesTheList() async throws {
+        let (server, client) = try await connect()
+        let outcome = await TaskAgent(model: ScriptedToolCallingModel(), client: client).run()
+        #expect(outcome.reason == .submitted)
+        let sheet = try #require(await server.taskSheet)
+        #expect(sheet.isSubmitted && sheet.submission.unfilled == 0)
+        #expect(outcome.skippedTaskIDs.isEmpty)
+        // QuickRecognizers read 12 bar and the pair A = 1: the scripted model fills those.
+        for task in sheet.list.tasks {
+            let answer = try #require(outcome.filledAnswers[task.taskID])
+            switch task.answerType {
+            case .number: #expect(answer == (task.imageID.hasPrefix("chart") ? "1" : "12"), "\(task.question)")
+            case .yesNo: #expect(answer == "yes" || answer == "no")
+            case .text: #expect(answer == "A")
+            }
+        }
+        await server.stop()
+
+        let comparison = ScriptedToolCallingModel.comparison(in: "照片中壓力錶的讀數是否小於 60 psi？請填 yes 或 no。")
+        #expect(comparison?.0 == "<" && comparison?.1 == 60)
+
+        // GAUGE_STUB=error: the model fails and the agent reports it.
+        let (server2, client2) = try await connect()
+        let failed = await TaskAgent(model: ScriptedToolCallingModel(behavior: .failing), client: client2).run()
+        if case .failed = failed.reason {
+            #expect(failed.steps == 1)
+        } else {
+            Issue.record("expected .failed, got \(failed.reason)")
+        }
+        await server2.stop()
+    }
+
     @Test func returnsBrokenJSONToTheModelAndContinuesAfterTheRetry() async throws {
         let (server, client) = try await connect()
         let model = ScriptedModel { messages in

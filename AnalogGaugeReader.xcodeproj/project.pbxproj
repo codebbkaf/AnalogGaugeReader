@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		9D926CA030D439F7001D636C /* GaugeCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9D926CA130D439F7001D636C /* GaugeCore */; };
 		9D926CA330D439F7001D636C /* GaugeMLX in Frameworks */ = {isa = PBXBuildFile; productRef = 9D926CA430D439F7001D636C /* GaugeMLX */; };
+		A1C0FFEE00000000000000B1 /* GaugeMCP in Frameworks */ = {isa = PBXBuildFile; productRef = A1C0FFEE00000000000000B2 /* GaugeMCP */; };
 		9D926CA530D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CA630D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit */; };
 		9D926CA930D439F7001D636C /* Qwen3.5-0.8B-4bit in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CA830D439F7001D636C /* Qwen3.5-0.8B-4bit */; };
 		9D926CAB30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CAA30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx */; };
@@ -90,6 +91,7 @@
 			files = (
 				9D926CA030D439F7001D636C /* GaugeCore in Frameworks */,
 				9D926CA330D439F7001D636C /* GaugeMLX in Frameworks */,
+				A1C0FFEE00000000000000B1 /* GaugeMCP in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -138,6 +140,7 @@
 			packageProductDependencies = (
 				9D926CA130D439F7001D636C /* GaugeCore */,
 				9D926CA430D439F7001D636C /* GaugeMLX */,
+				A1C0FFEE00000000000000B2 /* GaugeMCP */,
 			);
 			productName = AnalogGaugeReader;
 			productReference = 9D926C9030D439F6001D636C /* AnalogGaugeReader.app */;
@@ -503,6 +506,10 @@
 		9D926CA430D439F7001D636C /* GaugeMLX */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = GaugeMLX;
+		};
+		A1C0FFEE00000000000000B2 /* GaugeMCP */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GaugeMCP;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

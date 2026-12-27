@@ -27,6 +27,8 @@ let package = Package(
             name: "GaugeMLX",
             dependencies: [
                 "GaugeCore",
+                // For `ToolCallingModel` (GaugeMCP itself has no MLX, so there is no cycle).
+                "GaugeMCP",
                 .product(name: "MLX", package: "mlx-swift"),
                 .product(name: "MLXVLM", package: "mlx-swift-lm"),
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
@@ -49,7 +51,8 @@ let package = Package(
         .testTarget(
             name: "GaugeMLXTests",
             dependencies: [
-                "GaugeMLX", "GaugeFixtures", .product(name: "MLX", package: "mlx-swift"),
+                "GaugeMLX", "GaugeFixtures", "GaugeMCP", .product(name: "MLX", package: "mlx-swift"),
+                .product(name: "MCP", package: "swift-sdk"),
             ]
         ),
     ]
