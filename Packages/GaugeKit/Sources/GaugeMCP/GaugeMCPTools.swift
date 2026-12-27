@@ -10,6 +10,9 @@ public enum GaugeToolName: String, CaseIterable, Sendable {
     case readSevenSegment = "read_seven_segment"
     case readChartOrTable = "read_chart_or_table"
     case compareValue = "compare_value"
+    case getTodayTasks = "get_today_tasks"
+    case fillTaskAnswer = "fill_task_answer"
+    case submitTaskList = "submit_task_list"
 }
 
 /// The operators of `compare_value`.
@@ -118,6 +121,42 @@ extension GaugeToolName {
                 ],
                 title: "比較數值 / Compare value",
                 annotations: [.readOnly])
+        case .getTodayTasks:
+            Tool(
+                name: rawValue,
+                description: "取得今日任務單：每個任務有 task_id、image_id、question、answer_type（number / yes_no / text）與 unit。請先呼叫這個工具。"
+                    + " Gets today's task list: each task has task_id, image_id, question, answer_type (number / yes_no / text) and unit."
+                    + " Call this first; until the list is submitted it returns the same list.",
+                inputSchema: ["type": "object", "properties": [:]],
+                title: "取得今日任務單 / Get today's tasks",
+                annotations: [.idempotent])
+        case .fillTaskAnswer:
+            Tool(
+                name: rawValue,
+                description: "填寫一個任務的答案。number 只填數字（不加單位），yes_no 只填 yes 或 no，text 填項目名稱。格式錯誤會回傳說明，請改正後重填。"
+                    + " Fills in the answer of one task. number: digits only, no unit; yes_no: yes or no; text: the item name."
+                    + " A wrong format returns an explanation; fix it and call again.",
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "task_id": ["type": "string", "description": "任務代號，例如 task-1 / The task id, e.g. task-1"],
+                        "answer": [
+                            "type": "string",
+                            "description": "答案，例如 20.5、yes、Spirited Away / The answer, e.g. 20.5, yes, Spirited Away",
+                        ],
+                    ],
+                    "required": ["task_id", "answer"],
+                ],
+                title: "填寫任務答案 / Fill in a task answer",
+                annotations: [.idempotent])
+        case .submitTaskList:
+            Tool(
+                name: rawValue,
+                description: "送出今日任務單，回傳已填與未填的數量。送出後不能再修改，所以請在所有任務都填完後才呼叫。"
+                    + " Submits today's task list and returns how many tasks are filled and unfilled."
+                    + " Answers cannot change afterwards, so call it after filling every task.",
+                inputSchema: ["type": "object", "properties": [:]],
+                title: "送出任務單 / Submit the task list")
         }
     }
 }

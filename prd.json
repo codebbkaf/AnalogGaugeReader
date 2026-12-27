@@ -149,8 +149,8 @@
         "Tests pass"
       ],
       "priority": 9,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Added scaleMin/scaleMax (printed range, read by eye from the photos) to the 13 gauges in catalog.json for the full-scale rules. Seven-segment 'full scale' for the 5% threshold rule = next power of ten above |value|; sevenseg-10 (two number groups) is never used. Chart full scale = largest item. get_today_tasks returns the same list until submit_task_list; fill_task_answer accepts unquoted numbers/booleans. Delay is tested via TaskListService.lastDelay (wall-clock upper bounds are flaky in the full suite)."
     },
     {
       "id": "US-010",

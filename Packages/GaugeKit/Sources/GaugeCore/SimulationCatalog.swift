@@ -58,4 +58,8 @@ public struct SimulationAnswer: Codable, Sendable, Equatable {
     /// The characters exactly as displayed (seven-segment displays), for example `"-0.4"`.
     public var text: String?
     public var items: [Item]?
+    /// The printed scale range of a gauge, in `unit`. Its span is the "full scale" of the
+    /// 今日任務 rules (`TaskListService`, `TaskScorer`).
+    public var scaleMin: Double?
+    public var scaleMax: Double?
 }

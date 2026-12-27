@@ -59,9 +59,14 @@ private func json(of result: CallTool.Result) throws -> [String: Any] {
 }
 
 @Suite(.serialized) struct GaugeMCPServerTests {
-    private func connect(_ recognizers: any GaugeRecognizing) async throws -> (GaugeMCPServer, Client) {
+    private func connect(_ recognizers: any GaugeRecognizing, taskSeed: UInt64? = nil) async throws
+        -> (GaugeMCPServer, Client)
+    {
+        let tasks = try taskSeed.map {
+            TaskListService(catalog: try SimulationCatalog.load(from: catalogFolder), seed: $0, delay: 0...0)
+        }
         let server = GaugeMCPServer(
-            images: try GaugeImageLibrary(catalogFolder: catalogFolder), recognizers: recognizers)
+            images: try GaugeImageLibrary(catalogFolder: catalogFolder), recognizers: recognizers, tasks: tasks)
         return (server, try await server.connect(clientName: "test-client"))
     }
 
@@ -75,7 +80,7 @@ private func json(of result: CallTool.Result) throws -> [String: Any] {
         let tools = try await client.listTools().tools
         #expect(tools.map(\.name) == [
             "list_recognition_methods", "read_analog_gauge", "read_seven_segment",
-            "read_chart_or_table", "compare_value",
+            "read_chart_or_table", "compare_value", "get_today_tasks", "fill_task_answer", "submit_task_list",
         ])
         for tool in tools {
             let description = try #require(tool.description)
@@ -91,6 +96,8 @@ private func json(of result: CallTool.Result) throws -> [String: Any] {
         #expect(method["enum"] == ["gaugelens_mv2npp", "gaugelens", "mv2npp"])
         let compare = try #require(tools.first { $0.name == "compare_value" }?.inputSchema.objectValue)
         #expect(compare["required"] == ["value", "operator", "threshold"])
+        let fill = try #require(tools.first { $0.name == "fill_task_answer" }?.inputSchema.objectValue)
+        #expect(fill["required"] == ["task_id", "answer"])
         await client.disconnect()
         await server.stop()
     }
@@ -261,6 +268,99 @@ private func json(of result: CallTool.Result) throws -> [String: Any] {
         let none = try await read("gauge-01", "mv2npp")
         #expect(none["status"] as? String == "no_reading" && none["value"] == nil)
         #expect((none["explanation"] as? String)?.isEmpty == false)
+        await client.disconnect()
+        await server.stop()
+    }
+    @Test func taskToolsHandOutFillAndSubmitTheList() async throws {
+        let (server, client) = try await connect(FakeRecognizers(), taskSeed: 7)
+        let early = try await client.callTool(name: "fill_task_answer", arguments: ["task_id": "task-1", "answer": "1"])
+        #expect(early.isError && text(of: early).contains("get_today_tasks"))
+
+        let got = try await client.callTool(name: "get_today_tasks")
+        #expect(!got.isError, "\(text(of: got))")
+        let object = try json(of: got)
+        #expect(Set(object.keys) == ["date", "tasks"])
+        let tasks = try #require(object["tasks"] as? [[String: Any]])
+        #expect((4...6).contains(tasks.count))
+        for word in ["expected", "tolerance", "scaleMax", "answers"] {
+            #expect(!text(of: got).contains(word), "the list leaks \(word)")
+        }
+        #expect(got.structuredContent?.objectValue?["tasks"]?.arrayValue?.count == tasks.count)
+        // Until it is submitted, asking again gives the same list.
+        #expect(text(of: try await client.callTool(name: "get_today_tasks")) == text(of: got))
+
+        let sheet = try #require(await server.taskSheet)
+        let ids = tasks.compactMap { $0["task_id"] as? String }
+        #expect(ids == sheet.list.tasks.map(\.taskID))
+
+        // Format errors and unknown tasks are tool errors with an explanation.
+        let numberTask = sheet.list.tasks.first { $0.answerType == .number }
+        if let numberTask {
+            let bad = try await client.callTool(
+                name: "fill_task_answer", arguments: ["task_id": .string(numberTask.taskID), "answer": "about 20 bar"])
+            #expect(bad.isError && text(of: bad).contains("digits only"), "\(text(of: bad))")
+        }
+        let unknown = try await client.callTool(name: "fill_task_answer", arguments: ["task_id": "task-99", "answer": "1"])
+        #expect(unknown.isError && text(of: unknown).contains("task-99") && text(of: unknown).contains("task-1"))
+        let missing = try await client.callTool(name: "fill_task_answer", arguments: ["task_id": "task-1"])
+        #expect(missing.isError && text(of: missing).contains("answer"))
+
+        // Fill every task with its correct answer (numbers unquoted, as small models send them).
+        for (index, task) in sheet.list.tasks.enumerated() {
+            let answer: Value = switch sheet.keys[task.taskID]!.expected {
+            case .number(let value): .double(value)
+            case .text(let text): .string(text.uppercased())
+            }
+            let filled = try await client.callTool(
+                name: "fill_task_answer", arguments: ["task_id": .string(task.taskID), "answer": answer])
+            #expect(!filled.isError, "\(text(of: filled))")
+            let result = try json(of: filled)
+            #expect(result["status"] as? String == "filled")
+            #expect(result["filled"] as? Int == index + 1)
+            #expect(result["unfilled"] as? Int == sheet.list.tasks.count - index - 1)
+        }
+
+        let submitted = try await client.callTool(name: "submit_task_list")
+        #expect(!submitted.isError, "\(text(of: submitted))")
+        let counts = try json(of: submitted)
+        #expect(counts["submitted"] as? Bool == true)
+        #expect(counts["filled"] as? Int == tasks.count && counts["unfilled"] as? Int == 0)
+        let score = try #require(await server.taskSheet).score()
+        #expect(score.correct == score.total && score.total == tasks.count)
+
+        let late = try await client.callTool(name: "fill_task_answer", arguments: ["task_id": "task-1", "answer": "1"])
+        #expect(late.isError && text(of: late).contains("送出"))
+        let again = try await client.callTool(name: "submit_task_list")
+        #expect(again.isError)
+        // After submitting, the next get_today_tasks starts a new list.
+        let next = try await client.callTool(name: "get_today_tasks")
+        #expect(!next.isError && text(of: next) != text(of: got))
+        #expect(await server.taskSheet?.isSubmitted == false)
+        await client.disconnect()
+        await server.stop()
+    }
+
+    @Test func submittingWithUnfilledTasksReportsThem() async throws {
+        let (server, client) = try await connect(FakeRecognizers(), taskSeed: 11)
+        _ = try await client.callTool(name: "get_today_tasks")
+        let sheet = try #require(await server.taskSheet)
+        let first = sheet.list.tasks[0]
+        let answer = first.answerType == .yesNo ? "no" : first.answerType == .number ? "1" : "x"
+        let filled = try await client.callTool(
+            name: "fill_task_answer", arguments: ["task_id": .string(first.taskID), "answer": .string(answer)])
+        #expect(!filled.isError, "\(text(of: filled))")
+        let submitted = try json(of: try await client.callTool(name: "submit_task_list"))
+        #expect(submitted["filled"] as? Int == 1)
+        #expect(submitted["unfilled"] as? Int == sheet.list.tasks.count - 1)
+        #expect(submitted["unfilled_task_ids"] as? [String] == sheet.list.tasks.dropFirst().map(\.taskID))
+        await client.disconnect()
+        await server.stop()
+    }
+
+    @Test func taskToolsWithoutAServiceAreToolErrors() async throws {
+        let (server, client) = try await connect(FakeRecognizers())
+        let result = try await client.callTool(name: "get_today_tasks")
+        #expect(result.isError && text(of: result).contains("任務"))
         await client.disconnect()
         await server.stop()
     }

@@ -41,6 +41,7 @@
 - Memory figure for model info: `measuresMemory()` in `SevenSegmentMeasurementTests` (opt-in, run alone with `-only-testing:`, Release) prints the process's `phys_footprint` and peak via `task_info(TASK_VM_INFO)`.
 - Chart/table reading: `ChartTableReader().read(photo:)` / `read(_ cgImage)` (`GaugeCore`, `@available(iOS 26, macOS 26)` because of `RecognizeDocumentsRequest`) -> `ChartTableReading` (table, pairs [label, value, valueText], texts [text, box]). All geometry is in `ChartLayout.analyse(words:table:)` (pure, testable with hand-made `ChartText` boxes); its doc comment lists the rules in order. Accuracy: `readsTaskCharts()` in `ChartTableReaderTests` (always runs, ~6 s; `TEST_RUNNER_GAUGE_CHART_REPORT=/tmp/x.txt` saves every pair). The first Vision run in a fresh process can take ~30 s (model preparation).
 - MCP server: `GaugeMCPServer(images: GaugeImageLibrary(catalogFolder:), recognizers: CoreMLGaugeRecognizers(needleModelFolder:sevenSegmentModel:))` (target `GaugeMCP`, SDK `modelcontextprotocol/swift-sdk` pinned exact 1.0.0). `connect()` returns an SDK `Client` over `InMemoryTransport.makePair()` (no port); `stop()` ends the sessions. Add a tool = new case in `GaugeToolName` (definition in `.tool`) + a branch in `GaugeMCPServer.call(_:_:)`. Tool failures return `.error(...)` (isError) with a zh+en message; only unknown tool names throw. Results are JSON text + the same `structuredContent`. User photos: `images.addUserPhoto(data)` -> `user-N`. Tests: `Tests/GaugeMCPTests` with a fake `GaugeRecognizing` for fast cases. GaugeKit platforms are iOS 18 / macOS 15 since US-008 (SDK minimum).
+- 今日任務: `TaskListService(catalog:seed:delay:now:)` (`GaugeCore`, actor) is the simulated API: `get()`/`fetchTodayTasks()` give the JSON list (no answers), `fetchSheet()` gives a `TaskSheet` (list + `TaskAnswerKey`s + filled answers, server side only). Format checks and scoring are `TaskScorer.normalize/isCorrect`. Full scale: gauge `answers.scaleMax - scaleMin` (catalog), seven-segment next power of ten above |value|, chart largest item. `GaugeMCPServer(images:recognizers:tasks:)` keeps the current sheet in `taskSheet` (read it for scoring in the app), `resetTasks()` starts over. Tests use `delay: 0...0`; never assert a wall-clock UPPER bound in package tests (a sleep woke after 78 s in the full parallel run).
 ---
 
 # Ralph Progress Log
@@ -169,4 +170,19 @@ Started: 2026年12月27日 星期日 04時16分23秒 CST
   - US-009 adds the task tools: new `GaugeToolName` cases + branches in `call`; the tools/list test asserts the exact tool list, update it.
   - Swift Testing `#expect(a && (try f()) == b)` does not compile ("operator can throw"); split into two expectations.
   - Vision returns "A線" for the label "A 線": compare chart labels without spaces.
+---
+
+## 2026-12-27 08:40 - US-009
+- Simulated 今日任務 API + task-list MCP tools.
+  - `GaugeCore/TaskListService.swift`: `TaskListService` (actor; random 0.3–1.0 s delay, seedable SplitMix64, `get(path)` 200/404, `fetchTodayTasks()`, `fetchSheet()`, `lastDelay`), `TaskListGenerator` (4–6 tasks, first two tasks of two different kinds, no repeated photo; gauge/sevenseg: number or 大於/小於 X yes_no with X rounded to a 1/2/5 step and ≥5% of full scale away, inside the gauge's range; chart: item value number or largest item text when the max is unique), `TodayTask`/`TodayTaskList` (snake_case JSON), `TaskAnswerKey`.
+  - `GaugeCore/TaskScorer.swift`: `TaskScorer` (numbers: plain decimals only, within key tolerance = 3% full scale, sevenseg 0; yes_no/text: equal ignoring case and all whitespace), `TaskAnswerFormatError` (zh+en explanation), `TaskSheet` (fill/replace, submit, submission counts, score), `TaskSheetError`.
+  - `GaugeMCP`: new tools get_today_tasks (same list until submitted), fill_task_answer(task_id, answer), submit_task_list ({submitted, filled, unfilled, unfilled_task_ids}); errors are isError results.
+  - catalog.json: `scaleMin`/`scaleMax` for every gauge (`SimulationAnswer` has the fields; `catalogIsComplete` checks them). Ranges: 01 0–25, 02 0–6, 03 0–60, 04 0–30, 05 0–160, 06 0–300, 07 0–220, 08 0–200, 09 0–250, 10 0–15, 11 0–275 bar (inner scale, last label 250), 12 0–7, 13 0–10.
+- Files: Packages/GaugeKit/Sources/GaugeCore/{TaskListService,TaskScorer,SimulationCatalog}.swift, Sources/GaugeMCP/{GaugeMCPServer,GaugeMCPTools}.swift, Tests/GaugeCoreTests/{TaskListServiceTests,SimulationCatalogTests}.swift, Tests/GaugeMCPTests/GaugeMCPServerTests.swift, AnalogGaugeReader/SimulationImages/catalog.json.
+- Verified: package tests part 1 ** TEST SUCCEEDED ** (560 passed, 3 opt-in skips), the long MLX test ** TEST SUCCEEDED **, app typecheck ** BUILD SUCCEEDED **. Sample list (seed 3): 4 tasks over gauge-07 (是否小於 60 psi), gauge-05, gauge-11 (read value), chart-01 (item value).
+- No UI change (the screen is US-012).
+- **Learnings for future iterations:**
+  - The answer keys never leave the server: the model sees only `TodayTaskList`; US-012 scores with `await server.taskSheet?.score()`.
+  - `fill_task_answer` normalizes ("20.50" → "20.5", " YES " → "yes") and returns the stored answer plus filled/unfilled counts and the remaining task ids — useful hints for the agent loop (US-010).
+  - Timing assertions: record the drawn value (`lastDelay`) and assert only `elapsed >= delay`.
 ---

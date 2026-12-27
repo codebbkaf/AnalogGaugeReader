@@ -17,11 +17,23 @@ public actor GaugeMCPServer {
 
     public let images: GaugeImageLibrary
     private let recognizers: any GaugeRecognizing
+    private let taskService: TaskListService?
     private var servers: [Server] = []
+    /// The 今日任務 list being worked on, with its answer keys (never sent to clients).
+    public private(set) var taskSheet: TaskSheet?
 
-    public init(images: GaugeImageLibrary, recognizers: any GaugeRecognizing) {
+    /// - Parameter tasks: The simulated 今日任務 API; without it the task tools return errors.
+    public init(
+        images: GaugeImageLibrary, recognizers: any GaugeRecognizing, tasks: TaskListService? = nil
+    ) {
         self.images = images
         self.recognizers = recognizers
+        taskService = tasks
+    }
+
+    /// Forgets the current task list, so that the next `get_today_tasks` fetches a new one.
+    public func resetTasks() {
+        taskSheet = nil
     }
 
     /// Every tool, in the order of `tools/list`.
@@ -81,9 +93,48 @@ public actor GaugeMCPServer {
                 let threshold = try Self.number("threshold", arguments)
                 let comparison = try Self.compareOperator(arguments)
                 return .text(comparison.compare(value, threshold) ? "yes" : "no")
+            case .getTodayTasks:
+                return try Self.result(try await currentOrNewSheet().list)
+            case .fillTaskAnswer:
+                guard var sheet = taskSheet else { throw TaskToolError.noTaskList }
+                let taskID = try Self.string("task_id", arguments)
+                let answer = try Self.answer(arguments)
+                let normalized = try sheet.fill(taskID: taskID, answer: answer)
+                taskSheet = sheet
+                return try Self.result(FillResult(taskID: taskID, answer: normalized, submission: sheet.submission))
+            case .submitTaskList:
+                guard var sheet = taskSheet else { throw TaskToolError.noTaskList }
+                guard !sheet.isSubmitted else { throw TaskSheetError.alreadySubmitted }
+                let submission = sheet.submit()
+                taskSheet = sheet
+                return try Self.result(SubmitResult(submission: submission))
             }
         } catch {
             return .error(Self.message(for: error))
+        }
+    }
+
+    /// The unsubmitted list, or a new one from the simulated API.
+    private func currentOrNewSheet() async throws -> TaskSheet {
+        if let taskSheet, !taskSheet.isSubmitted { return taskSheet }
+        guard let taskService else { throw TaskToolError.noTaskService }
+        let sheet = try await taskService.fetchSheet()
+        // Another call may have fetched a list while this one waited for the API.
+        if let taskSheet, !taskSheet.isSubmitted { return taskSheet }
+        taskSheet = sheet
+        return sheet
+    }
+
+    enum TaskToolError: Error, CustomStringConvertible {
+        case noTaskService
+        case noTaskList
+
+        var description: String {
+            switch self {
+            case .noTaskService: "今日任務服務未設定。The task list service is not available."
+            case .noTaskList:
+                "還沒有任務單：請先呼叫 get_today_tasks。There is no task list yet: call get_today_tasks first."
+            }
         }
     }
 
@@ -101,6 +152,26 @@ public actor GaugeMCPServer {
             throw ArgumentError(description: "缺少參數 image_id（字串）。Missing argument image_id (string).")
         }
         return id
+    }
+
+    private static func string(_ key: String, _ arguments: [String: Value]) throws -> String {
+        guard let text = arguments[key]?.stringValue?.trimmingCharacters(in: .whitespaces), !text.isEmpty
+        else {
+            throw ArgumentError(description: "缺少參數 \(key)（字串）。Missing argument \(key) (string).")
+        }
+        return text
+    }
+
+    /// Small models often send numbers or booleans unquoted, so those are accepted too.
+    private static func answer(_ arguments: [String: Value]) throws -> String {
+        switch arguments["answer"] {
+        case .string(let text): return text
+        case .int(let number): return String(number)
+        case .double(let number): return TaskListGenerator.format(number)
+        case .bool(let flag): return flag ? "yes" : "no"
+        default:
+            throw ArgumentError(description: "缺少參數 answer（字串）。Missing argument answer (string).")
+        }
     }
 
     private static func needleMethod(_ arguments: [String: Value]) throws -> NeedleMethodID {
@@ -143,6 +214,8 @@ public actor GaugeMCPServer {
         case let error as ArgumentError: error.description
         case let error as GaugeImageLibrary.LibraryError: error.description
         case let error as GaugeRecognizerError: error.description
+        case let error as TaskToolError: error.description
+        case let error as TaskSheetError: error.description
         default: "辨識失敗。Recognition failed: \(error)"
         }
     }
@@ -159,6 +232,45 @@ public actor GaugeMCPServer {
 }
 
 // MARK: - Payloads
+
+struct FillResult: Encodable {
+    var taskID: String
+    /// The answer as stored (normalized).
+    var answer: String
+    var status = "filled"
+    var filled: Int
+    var unfilled: Int
+    var unfilledTaskIDs: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case taskID = "task_id", answer, status, filled, unfilled, unfilledTaskIDs = "unfilled_task_ids"
+    }
+
+    init(taskID: String, answer: String, submission: TaskSubmission) {
+        self.taskID = taskID
+        self.answer = answer
+        filled = submission.filled
+        unfilled = submission.unfilled
+        unfilledTaskIDs = submission.unfilledTaskIDs
+    }
+}
+
+struct SubmitResult: Encodable {
+    var submitted = true
+    var filled: Int
+    var unfilled: Int
+    var unfilledTaskIDs: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case submitted, filled, unfilled, unfilledTaskIDs = "unfilled_task_ids"
+    }
+
+    init(submission: TaskSubmission) {
+        filled = submission.filled
+        unfilled = submission.unfilled
+        unfilledTaskIDs = submission.unfilledTaskIDs
+    }
+}
 
 struct MethodList: Encodable {
     var methods: [RecognitionMethodInfo]

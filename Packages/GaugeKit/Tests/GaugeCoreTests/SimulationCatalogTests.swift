@@ -40,6 +40,12 @@ import Testing
             case .chart:
                 #expect((image.answers.items?.count ?? 0) >= 2, "\(image.id): items")
             }
+            if image.kind == .gauge {
+                let low = try #require(image.answers.scaleMin, "\(image.id): scaleMin")
+                let high = try #require(image.answers.scaleMax, "\(image.id): scaleMax")
+                let value = try #require(image.answers.value)
+                #expect(low < high && (low...high).contains(value), "\(image.id): scale")
+            }
             if image.kind == .sevenSegment {
                 #expect(image.answers.text != nil, "\(image.id): text")
             }

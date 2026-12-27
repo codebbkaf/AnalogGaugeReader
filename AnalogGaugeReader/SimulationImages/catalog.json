@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Answers were read from the images by the Ralph agent and await human confirmation (verified:false). tolerance is the accepted absolute error for gauge and seven-segment values.",
+  "note": "Answers were read from the images by the Ralph agent and await human confirmation (verified:false). tolerance is the accepted absolute error for gauge and seven-segment values. scaleMin/scaleMax (gauges) are the printed scale range in the answer's unit, used for the 今日任務 full-scale rules.",
   "images": [
     {
       "id": "gauge-01",
@@ -9,7 +9,9 @@
       "answers": {
         "value": 20.5,
         "unit": "bar",
-        "tolerance": 1
+        "tolerance": 1,
+        "scaleMin": 0,
+        "scaleMax": 25
       },
       "sourceURL": "https://commons.wikimedia.org/wiki/File:Bar_gauge.jpg",
       "author": "Eng.dilan86",
@@ -24,7 +26,9 @@
       "answers": {
         "value": 1.25,
         "unit": "bar",
-        "tolerance": 0.15
+        "tolerance": 0.15,
+        "scaleMin": 0,
+        "scaleMax": 6
       },
       "sourceURL": "https://commons.wikimedia.org/wiki/File:Cave_coop%C3%A9rative_des_c%C3%B4teaux_d%27Abeilhan-11.jpg",
       "author": "Édouard Hue (User:EdouardHue)",
@@ -39,7 +43,9 @@
       "answers": {
         "value": 2,
         "unit": "bar",
-        "tolerance": 1
+        "tolerance": 1,
+        "scaleMin": 0,
+        "scaleMax": 60
       },
       "sourceURL": "https://commons.wikimedia.org/wiki/File:Druck_Manometer.jpg",
       "author": "ADwarf",
@@ -54,7 +60,9 @@
       "answers": {
         "value": 9.5,
         "unit": "psi",
-        "tolerance": 1
+        "tolerance": 1,
+        "scaleMin": 0,
+        "scaleMax": 30
       },
       "sourceURL": "https://commons.wikimedia.org/wiki/File:2017-10-05_06_56_51_Gas_pressure_indicator_on_the_weather_balloon_inflation_nozzle_at_the_National_Weather_Service%27s_Baltimore-Washington_Weather_Forecast_Office_in_the_Dulles_section_of_Sterling,_Loudoun_County,_Virginia.jpg",
       "author": "Famartin",
@@ -69,7 +77,9 @@
       "answers": {
         "value": 44,
         "unit": "psi",
-        "tolerance": 4
+        "tolerance": 4,
+        "scaleMin": 0,
+        "scaleMax": 160
       },
       "sourceURL": "https://commons.wikimedia.org/wiki/File:Buliran_Santa_Ines_Partida_Road_San_Miguel_12.jpg",
       "author": "FBenjr123",
@@ -84,7 +94,9 @@
       "answers": {
         "value": 100,
         "unit": "psi",
-        "tolerance": 5
+        "tolerance": 5,
+        "scaleMin": 0,
+        "scaleMax": 300
       },
       "sourceURL": "https://commons.wikimedia.org/wiki/File:Pressure_Gauge_at_UCSD.jpg",
       "author": "Ncysea",
@@ -99,7 +111,9 @@
       "answers": {
         "value": 0,
         "unit": "psi",
-        "tolerance": 5
+        "tolerance": 5,
+        "scaleMin": 0,
+        "scaleMax": 220
       },
       "sourceURL": "https://commons.wikimedia.org/wiki/File:Manometar_photo_Momcilo_Stokanovic.jpg",
       "author": "Momcilo Stokanovic",
@@ -114,7 +128,9 @@
       "answers": {
         "value": 0,
         "unit": "psi",
-        "tolerance": 5
+        "tolerance": 5,
+        "scaleMin": 0,
+        "scaleMax": 200
       },
       "sourceURL": "https://commons.wikimedia.org/wiki/File:FultonSt_8277_(8552654114).jpg",
       "author": "Metropolitan Transportation Authority of the State of New York",
@@ -129,7 +145,9 @@
       "answers": {
         "value": 0,
         "unit": "kPa",
-        "tolerance": 5
+        "tolerance": 5,
+        "scaleMin": 0,
+        "scaleMax": 250
       },
       "sourceURL": "https://commons.wikimedia.org/wiki/File:Manometer5.jpg",
       "author": "Talonola",
@@ -144,7 +162,9 @@
       "answers": {
         "value": 0,
         "unit": "kg/cm²",
-        "tolerance": 0.25
+        "tolerance": 0.25,
+        "scaleMin": 0,
+        "scaleMax": 15
       },
       "sourceURL": "https://commons.wikimedia.org/wiki/File:Manometer_104026.jpg",
       "author": "Nord68",
@@ -159,7 +179,9 @@
       "answers": {
         "value": 0,
         "unit": "bar",
-        "tolerance": 5
+        "tolerance": 5,
+        "scaleMin": 0,
+        "scaleMax": 275
       },
       "sourceURL": "https://commons.wikimedia.org/wiki/File:Gauge.jpg",
       "author": "Hey Paul from State College, PA, USA",
@@ -174,7 +196,9 @@
       "answers": {
         "value": 0,
         "unit": "kg/cm²",
-        "tolerance": 0.1
+        "tolerance": 0.1,
+        "scaleMin": 0,
+        "scaleMax": 7
       },
       "sourceURL": "https://commons.wikimedia.org/wiki/File:Industrial_instruments_pressure_gauge.jpg",
       "author": "Palagiri",
@@ -189,7 +213,9 @@
       "answers": {
         "value": 0,
         "unit": "kg/cm²",
-        "tolerance": 0.2
+        "tolerance": 0.2,
+        "scaleMin": 0,
+        "scaleMax": 10
       },
       "sourceURL": "https://commons.wikimedia.org/wiki/File:Schifffahrtstechnik_im_Verkehrsmuseum_Dresden_..IMG_6713WI.jpg",
       "author": "Kora27",
