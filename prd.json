@@ -166,8 +166,8 @@
         "Tests pass"
       ],
       "priority": 10,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "TaskAgent + ToolCallingModel in GaugeMCP/TaskAgent.swift; 7 tests in TaskAgentTests (scripted fake model). Package tests and app build pass."
     },
     {
       "id": "US-011",
