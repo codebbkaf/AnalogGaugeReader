@@ -204,8 +204,8 @@
         "Verify in simulator: screenshot via the /tmp UI-test driver pattern in progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 12,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Verified in the iOS 27.0 Simulator with the scripted fake model (MLX cannot run there): filled form, call log with expandable JSON, summary, cancel, other button disabled, a new list on each tap, and the credits page. The real models on a device were not run in this story; US-013 measures them on the Mac."
     },
     {
       "id": "US-013",

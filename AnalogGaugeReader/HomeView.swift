@@ -62,6 +62,22 @@ struct HomeView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                 }
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("今日任務模擬（MCP 展示）", systemImage: "checklist").font(.headline)
+                    Text("內建語言模型只透過 App 內的 MCP 工具，自動讀取照片、填寫並送出今日任務單。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    NavigationLink {
+                        TaskSimulationView()
+                    } label: {
+                        Label("開啟今日任務模擬", systemImage: "play.rectangle").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                }
             }
             .frame(maxWidth: 480)
             .padding()
