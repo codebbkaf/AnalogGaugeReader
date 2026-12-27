@@ -311,3 +311,182 @@ extension VisionModelIntegrationTests {
         await server.stop()
     }
 }
+
+/// Collects every agent event of one run, for the measurement.
+private final class EventLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [AgentEvent] = []
+
+    func append(_ event: AgentEvent) { lock.withLock { stored.append(event) } }
+    var events: [AgentEvent] { lock.withLock { stored } }
+}
+
+/// What one measured run produced.
+struct AgentRunMeasurement: Sendable {
+    var model: String
+    var seed: UInt64
+    var submitted: Bool
+    var reason: String
+    var correct: Int
+    var total: Int
+    var steps: Int
+    var seconds: Double
+    /// Tool calls whose markup or argument JSON could not be parsed.
+    var brokenJSON: Int
+    /// Error type -> count (agent errors, tool errors, wrong answers).
+    var errors: [String: Int]
+    var details: String
+
+    /// The error type of an agent `.error` message, from its fixed opening words.
+    static func agentErrorType(_ message: String) -> String {
+        if message.hasPrefix("工具呼叫格式錯誤") { return "壞掉的工具呼叫標記 malformed tool-call markup" }
+        if message.hasPrefix("參數不是正確的 JSON") { return "參數 JSON 壞掉 broken argument JSON" }
+        if message.hasPrefix("沒有收到工具呼叫") { return "只回文字沒有呼叫工具 text without a tool call" }
+        if message.hasPrefix("沒有工具") { return "不存在的工具 unknown tool" }
+        if message.hasPrefix("任務") && message.contains("已跳過") { return "處理已跳過的任務 call for a skipped task" }
+        if message.hasPrefix("模型失敗") { return "模型失敗 model failed" }
+        if message.hasPrefix("工具呼叫失敗") { return "工具呼叫失敗 tool call threw" }
+        return "其他 other: \(message.prefix(30))"
+    }
+
+    static func readingStatus(_ result: String) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any],
+            let status = object["status"] as? String
+        else { return nil }
+        return status
+    }
+}
+
+extension VisionModelIntegrationTests {
+    /// Measures both tool-calling models on several task lists (US-013). Opt-in, slow, run in
+    /// Release: `TEST_RUNNER_GAUGE_AGENT_MEASURE=all` (or a model folder name), seeds from
+    /// `TEST_RUNNER_GAUGE_AGENT_SEEDS` (default `1,2,3,4,5`). Every run is appended to
+    /// `TEST_RUNNER_GAUGE_AGENT_MEASURE_REPORT` (if set) as one tab-separated line plus details,
+    /// so split runs can be combined.
+    @Test func measuresTaskAgents() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let selection = environment["GAUGE_AGENT_MEASURE"] else { return }
+        let kinds = MLXToolCallingModel.Model.allCases.filter {
+            selection == "all" || selection.split(separator: ",").contains(Substring($0.rawValue))
+        }
+        let seeds = (environment["GAUGE_AGENT_SEEDS"] ?? "1,2,3,4,5")
+            .split(separator: ",").compactMap { UInt64($0.trimmingCharacters(in: .whitespaces)) }
+        let catalogFolder = repository.appending(path: "AnalogGaugeReader/SimulationImages")
+        let catalog = try SimulationCatalog.load(from: catalogFolder)
+        let sevenSegment = try await CompiledSevenSegmentModel.shared.url()
+
+        var runs: [AgentRunMeasurement] = []
+        for kind in kinds {
+            try #require(hasWeights(kind), "Run scripts/download_model.sh")
+            let model = MLXToolCallingModel(modelDirectory: folder(kind))
+            for seed in seeds {
+                let server = GaugeMCPServer(
+                    images: try GaugeImageLibrary(catalogFolder: catalogFolder),
+                    recognizers: CoreMLGaugeRecognizers(
+                        needleModelFolder: models.appending(path: "NeedleModels"),
+                        sevenSegmentModel: sevenSegment),
+                    tasks: TaskListService(catalog: catalog, seed: seed, delay: 0...0))
+                let client = try await server.connect(clientName: "mlx-agent-measure")
+                let log = EventLog()
+                let start = ContinuousClock.now
+                let outcome = await TaskAgent(model: model, client: client).run { log.append($0) }
+                let elapsed = ContinuousClock.now - start
+                let score = await server.taskSheet?.score()
+                await server.stop()
+                runs.append(Self.measurement(
+                    kind: kind, seed: seed, outcome: outcome, elapsed: elapsed, score: score, events: log.events))
+                let run = runs[runs.count - 1]
+                print("[measure] \(run.model) seed \(seed): \(run.reason) \(run.correct)/\(run.total), \(run.steps) steps, \(String(format: "%.1f", run.seconds)) s, broken JSON \(run.brokenJSON)")
+                if let path = environment["GAUGE_AGENT_MEASURE_REPORT"] {
+                    let url = URL(filePath: path)
+                    let existing = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                    let errors = run.errors.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+                        .joined(separator: "; ")
+                    let line = [
+                        "RUN", run.model, "\(seed)", run.submitted ? "submitted" : run.reason,
+                        "\(run.correct)", "\(run.total)", "\(run.steps)", String(format: "%.1f", run.seconds),
+                        "\(run.brokenJSON)", errors,
+                    ].joined(separator: "\t")
+                    try (existing + line + "\n" + run.details).write(to: url, atomically: true, encoding: .utf8)
+                }
+            }
+            await model.unload()
+        }
+        #expect(runs.count == kinds.count * seeds.count)
+    }
+
+    fileprivate static func measurement(
+        kind: MLXToolCallingModel.Model, seed: UInt64, outcome: AgentOutcome, elapsed: Duration,
+        score: TaskScore?, events: [AgentEvent]
+    ) -> AgentRunMeasurement {
+        var errors: [String: Int] = [:]
+        var brokenJSON = 0
+        var lastAgentError: String?
+        var readImages = Set<String>()
+        var details = ""
+        for event in events {
+            switch event {
+            case .error(let step, let message):
+                let type = AgentRunMeasurement.agentErrorType(message)
+                errors[type, default: 0] += 1
+                if message.hasPrefix("工具呼叫格式錯誤") || message.hasPrefix("參數不是正確的 JSON") { brokenJSON += 1 }
+                lastAgentError = message
+                details += "  [\(step)] agent error: \(message.prefix(140))\n"
+            case .toolCall(let step, let name, let arguments):
+                if name.hasPrefix("read_"),
+                    let object = try? JSONSerialization.jsonObject(with: Data(arguments.utf8)) as? [String: Any],
+                    let image = object["image_id"] as? String
+                {
+                    readImages.insert(image)
+                }
+                details += "  [\(step)] call \(name) \(arguments)\n"
+            case .toolResult(let step, let name, let result, let isError):
+                if isError, result != lastAgentError {
+                    errors["工具回傳錯誤 tool error: \(name)", default: 0] += 1
+                } else if !isError, let status = AgentRunMeasurement.readingStatus(result),
+                    status == "no_reading" || status == "unclear"
+                {
+                    errors["辨識工具讀不到 reader \(status): \(name)", default: 0] += 1
+                }
+                lastAgentError = nil
+                details += "  [\(step)] \(isError ? "ERROR " : "")result \(name): \(result.prefix(140))\n"
+            case .answerFilled(let step, let taskID, let answer):
+                details += "  [\(step)] filled \(taskID) = \(answer)\n"
+            case .taskSkipped(let step, let taskID):
+                errors["跳過任務（連續失敗 3 次）task skipped", default: 0] += 1
+                details += "  [\(step)] skipped \(taskID)\n"
+            case .modelOutput(let step, let text):
+                if !text.isEmpty { details += "  [\(step)] text: \(text.prefix(140))\n" }
+            case .finished: break
+            }
+        }
+        for result in score?.results ?? [] where !result.isCorrect {
+            let type: String
+            if result.answer == nil {
+                type = "答案錯：沒有填 wrong: unfilled"
+            } else if !readImages.contains(result.task.imageID) {
+                type = "答案錯：沒呼叫辨識工具就填 wrong: filled without reading its image"
+            } else {
+                type = "答案錯：有呼叫辨識工具 wrong: filled after reading"
+            }
+            errors[type, default: 0] += 1
+        }
+        var header = ""
+        for result in score?.results ?? [] {
+            header += "  \(result.task.taskID) \(result.task.imageID) \(result.task.answerType): "
+            header += "\(result.answer ?? "-") vs \(result.expected) -> \(result.isCorrect ? "correct" : "wrong") | \(result.task.question)\n"
+        }
+        let reason: String =
+            switch outcome.reason {
+            case .submitted: "submitted"
+            case .stepLimit: "stepLimit"
+            case .cancelled: "cancelled"
+            case .failed: "failed"
+            }
+        return AgentRunMeasurement(
+            model: kind.displayName, seed: seed, submitted: outcome.reason == .submitted, reason: reason,
+            correct: score?.correct ?? 0, total: score?.total ?? 0, steps: outcome.steps,
+            seconds: Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18,
+            brokenJSON: brokenJSON, errors: errors, details: header + details)
+    }
+}

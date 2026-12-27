@@ -219,8 +219,8 @@
         "Tests pass"
       ],
       "priority": 13,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Measured in Release on M3 Max, seeds 1-5 (measuresTaskAgents, opt-in): Qwen3-VL 2B submit 3/5, 10/24 correct, 27.6 steps, 57.9 s; Qwen3.5 0.8B submit 5/5, 4/24, 7.2 steps, 4.5 s; 0 broken JSON. README.md at repo root. comparesMethodsOnReferencePhotos identical (65 lines) at merge-base 71c6111 vs HEAD."
     }
   ]
 }
