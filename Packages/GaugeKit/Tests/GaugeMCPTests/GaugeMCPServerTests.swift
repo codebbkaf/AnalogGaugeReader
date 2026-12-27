@@ -59,14 +59,17 @@ private func json(of result: CallTool.Result) throws -> [String: Any] {
 }
 
 @Suite(.serialized) struct GaugeMCPServerTests {
-    private func connect(_ recognizers: any GaugeRecognizing, taskSeed: UInt64? = nil) async throws
-        -> (GaugeMCPServer, Client)
-    {
+    /// `requiresReading` is off by default so tests of the answer format can fill directly;
+    /// `readingIsRequiredBeforeFillingAndTheRightToolIsNamed` tests it on.
+    private func connect(
+        _ recognizers: any GaugeRecognizing, taskSeed: UInt64? = nil, requiresReading: Bool = false
+    ) async throws -> (GaugeMCPServer, Client) {
         let tasks = try taskSeed.map {
             TaskListService(catalog: try SimulationCatalog.load(from: catalogFolder), seed: $0, delay: 0...0)
         }
         let server = GaugeMCPServer(
-            images: try GaugeImageLibrary(catalogFolder: catalogFolder), recognizers: recognizers, tasks: tasks)
+            images: try GaugeImageLibrary(catalogFolder: catalogFolder), recognizers: recognizers, tasks: tasks,
+            requiresReadingBeforeFill: requiresReading)
         return (server, try await server.connect(clientName: "test-client"))
     }
 
@@ -336,6 +339,53 @@ private func json(of result: CallTool.Result) throws -> [String: Any] {
         let next = try await client.callTool(name: "get_today_tasks")
         #expect(!next.isError && text(of: next) != text(of: got))
         #expect(await server.taskSheet?.isSubmitted == false)
+        await client.disconnect()
+        await server.stop()
+    }
+
+    @Test func readingIsRequiredBeforeFillingAndTheRightToolIsNamed() async throws {
+        let (server, client) = try await connect(FakeRecognizers(), taskSeed: 7, requiresReading: true)
+        _ = try await client.callTool(name: "get_today_tasks")
+        let sheet = try #require(await server.taskSheet)
+        let task = sheet.list.tasks[0]
+        let kind = try #require(await server.images.kind(for: task.imageID))
+        let right = GaugeMCPServer.readingTool(for: kind).rawValue
+        let answer: Value = task.answerType == .yesNo ? "no" : task.answerType == .number ? "1" : "x"
+
+        // Not read yet: refused, and the message names the tool and the image to read.
+        let early = try await client.callTool(
+            name: "fill_task_answer", arguments: ["task_id": .string(task.taskID), "answer": answer])
+        #expect(early.isError && text(of: early).contains(right) && text(of: early).contains(task.imageID))
+
+        // The wrong reading tool is refused and the right one named; it does not count as read.
+        let wrong = GaugeToolName.allCases.first {
+            [.readAnalogGauge, .readSevenSegment, .readChartOrTable].contains($0) && $0.rawValue != right
+        }!
+        let misread = try await client.callTool(name: wrong.rawValue, arguments: ["image_id": .string(task.imageID)])
+        #expect(misread.isError && text(of: misread).contains(right), "\(text(of: misread))")
+        let stillEarly = try await client.callTool(
+            name: "fill_task_answer", arguments: ["task_id": .string(task.taskID), "answer": answer])
+        #expect(stillEarly.isError)
+
+        // After the right tool, filling works.
+        _ = try await client.callTool(name: right, arguments: ["image_id": .string(task.imageID)])
+        let filled = try await client.callTool(
+            name: "fill_task_answer", arguments: ["task_id": .string(task.taskID), "answer": answer])
+        #expect(!filled.isError, "\(text(of: filled))")
+        await client.disconnect()
+        await server.stop()
+    }
+
+    @Test func firstSubmitWithUnreadTasksIsRefusedButTheSecondGoesThrough() async throws {
+        let (server, client) = try await connect(FakeRecognizers(), taskSeed: 7, requiresReading: true)
+        _ = try await client.callTool(name: "get_today_tasks")
+        let sheet = try #require(await server.taskSheet)
+        let first = try await client.callTool(name: "submit_task_list")
+        #expect(first.isError && text(of: first).contains(sheet.list.tasks[0].imageID), "\(text(of: first))")
+        #expect(await server.taskSheet?.isSubmitted == false)
+        let second = try await client.callTool(name: "submit_task_list")
+        #expect(!second.isError, "\(text(of: second))")
+        #expect(await server.taskSheet?.isSubmitted == true)
         await client.disconnect()
         await server.stop()
     }

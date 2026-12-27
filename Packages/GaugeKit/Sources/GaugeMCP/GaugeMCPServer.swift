@@ -21,19 +21,48 @@ public actor GaugeMCPServer {
     private var servers: [Server] = []
     /// The 今日任務 list being worked on, with its answer keys (never sent to clients).
     public private(set) var taskSheet: TaskSheet?
+    /// When true, `fill_task_answer` refuses a task whose catalog photo no reading tool has been
+    /// called on for the current list. Small models otherwise make answers up without reading.
+    public let requiresReadingBeforeFill: Bool
+    /// Catalog photos a reading tool was called on since the current list was fetched.
+    private var readImageIDs: Set<String> = []
+    /// Whether `submit_task_list` already refused once for unread tasks; the second try goes
+    /// through, so a model that cannot read a photo is never stuck.
+    private var warnedAboutUnreadTasks = false
 
     /// - Parameter tasks: The simulated 今日任務 API; without it the task tools return errors.
     public init(
-        images: GaugeImageLibrary, recognizers: any GaugeRecognizing, tasks: TaskListService? = nil
+        images: GaugeImageLibrary, recognizers: any GaugeRecognizing, tasks: TaskListService? = nil,
+        requiresReadingBeforeFill: Bool = true
     ) {
         self.images = images
         self.recognizers = recognizers
         taskService = tasks
+        self.requiresReadingBeforeFill = requiresReadingBeforeFill
     }
 
     /// Forgets the current task list, so that the next `get_today_tasks` fetches a new one.
     public func resetTasks() {
         taskSheet = nil
+        readImageIDs = []
+        warnedAboutUnreadTasks = false
+    }
+
+    /// The reading tool for each kind of catalog photo.
+    public static func readingTool(for kind: SimulationImage.Kind) -> GaugeToolName {
+        switch kind {
+        case .gauge: .readAnalogGauge
+        case .sevenSegment: .readSevenSegment
+        case .chart: .readChartOrTable
+        }
+    }
+
+    /// Refuses a reading tool that does not fit the catalog photo (user photos may use any).
+    private func checkTool(_ tool: GaugeToolName, for id: String) async throws {
+        guard let kind = await images.kind(for: id) else { return }
+        let right = Self.readingTool(for: kind)
+        guard right == tool else { throw GuardError.wrongTool(imageID: id, used: tool, right: right) }
+        readImageIDs.insert(id)
     }
 
     /// Every tool, in the order of `tools/list`.
@@ -74,17 +103,20 @@ public actor GaugeMCPServer {
                 return try Self.result(MethodList(methods: RecognitionMethodInfo.all))
             case .readAnalogGauge:
                 let id = try Self.imageID(arguments)
+                try await checkTool(.readAnalogGauge, for: id)
                 let method = try Self.needleMethod(arguments)
                 let image = try await images.image(for: id)
                 let reading = try await recognizers.readGauge(image, method: method)
                 return try Self.result(GaugeResult(imageID: id, reading: reading))
             case .readSevenSegment:
                 let id = try Self.imageID(arguments)
+                try await checkTool(.readSevenSegment, for: id)
                 let image = try await images.image(for: id)
                 let reading = try await recognizers.readSevenSegment(image)
                 return try Self.result(SevenSegmentResult(imageID: id, reading: reading))
             case .readChartOrTable:
                 let id = try Self.imageID(arguments)
+                try await checkTool(.readChartOrTable, for: id)
                 let image = try await images.image(for: id)
                 let reading = try await recognizers.readChartOrTable(image)
                 return try Self.result(ChartResult(imageID: id, reading: reading))
@@ -99,12 +131,14 @@ public actor GaugeMCPServer {
                 guard var sheet = taskSheet else { throw TaskToolError.noTaskList }
                 let taskID = try Self.string("task_id", arguments)
                 let answer = try Self.answer(arguments)
+                try await checkRead(taskID, in: sheet)
                 let normalized = try sheet.fill(taskID: taskID, answer: answer)
                 taskSheet = sheet
                 return try Self.result(FillResult(taskID: taskID, answer: normalized, submission: sheet.submission))
             case .submitTaskList:
                 guard var sheet = taskSheet else { throw TaskToolError.noTaskList }
                 guard !sheet.isSubmitted else { throw TaskSheetError.alreadySubmitted }
+                try await checkUnreadBeforeSubmit(sheet)
                 let submission = sheet.submit()
                 taskSheet = sheet
                 return try Self.result(SubmitResult(submission: submission))
@@ -122,7 +156,62 @@ public actor GaugeMCPServer {
         // Another call may have fetched a list while this one waited for the API.
         if let taskSheet, !taskSheet.isSubmitted { return taskSheet }
         taskSheet = sheet
+        readImageIDs = []
+        warnedAboutUnreadTasks = false
         return sheet
+    }
+
+    /// Refuses to fill a task whose catalog photo was not read yet (see `requiresReadingBeforeFill`).
+    private func checkRead(_ taskID: String, in sheet: TaskSheet) async throws {
+        guard requiresReadingBeforeFill, !sheet.isSubmitted,
+            let task = sheet.list.tasks.first(where: { $0.taskID == taskID.trimmingCharacters(in: .whitespaces) }),
+            !readImageIDs.contains(task.imageID),
+            let kind = await images.kind(for: task.imageID)
+        else { return }
+        throw GuardError.notReadYet(taskID: task.taskID, imageID: task.imageID, tool: Self.readingTool(for: kind))
+    }
+
+    /// Refuses the first `submit_task_list` while unfilled tasks have photos nobody read.
+    private func checkUnreadBeforeSubmit(_ sheet: TaskSheet) async throws {
+        guard requiresReadingBeforeFill, !warnedAboutUnreadTasks else { return }
+        var unread: [(task: String, image: String, tool: GaugeToolName)] = []
+        for task in sheet.list.tasks where sheet.answers[task.taskID] == nil && !readImageIDs.contains(task.imageID) {
+            guard let kind = await images.kind(for: task.imageID) else { continue }
+            unread.append((task.taskID, task.imageID, Self.readingTool(for: kind)))
+        }
+        guard !unread.isEmpty else { return }
+        warnedAboutUnreadTasks = true
+        throw GuardError.unreadTasks(unread)
+    }
+
+    /// A call that is valid but not in the order or with the tool the task needs.
+    enum GuardError: Error, CustomStringConvertible {
+        case wrongTool(imageID: String, used: GaugeToolName, right: GaugeToolName)
+        case notReadYet(taskID: String, imageID: String, tool: GaugeToolName)
+        case unreadTasks([(task: String, image: String, tool: GaugeToolName)])
+
+        var description: String {
+            switch self {
+            case .wrongTool(let id, let used, let right):
+                return """
+                照片 \(id) 不能用 \(used.rawValue)，請改用 \(right.rawValue)(image_id: "\(id)")。\
+                \(id) cannot be read with \(used.rawValue); call \(right.rawValue) with image_id "\(id)" instead.
+                """
+            case .notReadYet(let task, let id, let tool):
+                return """
+                還沒讀過 \(task) 的照片，不能填答。請先呼叫 \(tool.rawValue)(image_id: "\(id)")，用讀到的結果再填。\
+                The photo of \(task) has not been read: call \(tool.rawValue) with image_id "\(id)" first, \
+                then fill in the answer from its result.
+                """
+            case .unreadTasks(let tasks):
+                let steps = tasks.map { "\($0.task): \($0.tool.rawValue)(image_id: \"\($0.image)\")" }
+                    .joined(separator: "; ")
+                return """
+                    還有 \(tasks.count) 題沒讀照片也沒填答，先不要送出。請依序讀照片再填答 Read these photos and fill \
+                    the answers before submitting: \(steps)。下一個 Next: \(tasks[0].tool.rawValue)(image_id: "\(tasks[0].image)")。
+                    """
+            }
+        }
     }
 
     enum TaskToolError: Error, CustomStringConvertible {
@@ -216,6 +305,7 @@ public actor GaugeMCPServer {
         case let error as GaugeRecognizerError: error.description
         case let error as TaskToolError: error.description
         case let error as TaskSheetError: error.description
+        case let error as GuardError: error.description
         default: "辨識失敗。Recognition failed: \(error)"
         }
     }

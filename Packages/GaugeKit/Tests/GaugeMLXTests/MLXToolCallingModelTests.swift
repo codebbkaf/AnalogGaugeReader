@@ -225,6 +225,9 @@ private final class AgentLog: @unchecked Sendable {
             case .taskSkipped(let step, let taskID): "  [\(step)] skipped \(taskID)"
             case .error(let step, let message): "  [\(step)] agent error: \(message.prefix(160))"
             case .finished(let outcome): "  finished: \(outcome.reason), \(outcome.steps) steps"
+            case .modelInput: nil
+            case .modelGeneration(let step, _, _, let usage):
+                usage.map { "  [\(step)] tokens: prompt \($0.promptTokens), generated \($0.generatedTokens)" }
             }
         if let line { lock.withLock { lines.append(line) } }
     }
@@ -253,7 +256,8 @@ private final class RecordingModel: ToolCallingModel, @unchecked Sendable {
 extension VisionModelIntegrationTests {
     /// One fixed-seed task list per model, with the real MCP server and the real Core ML /
     /// Vision recognizers. The list must be submitted; the accuracy is printed, not required.
-    /// `TEST_RUNNER_GAUGE_AGENT_REPORT=/tmp/x.txt` saves every step.
+    /// `TEST_RUNNER_GAUGE_AGENT_REPORT=/tmp/x.txt` saves every step;
+    /// `TEST_RUNNER_GAUGE_AGENT_CONSOLE=1` prints the app's console log (prompt, raw output, tokens).
     @Test(arguments: MLXToolCallingModel.Model.allCases)
     func completesATaskListWithTheRealModel(_ kind: MLXToolCallingModel.Model) async throws {
         try #require(hasWeights(kind), "Run scripts/download_model.sh")
@@ -272,7 +276,12 @@ extension VisionModelIntegrationTests {
         let log = AgentLog()
         let start = ContinuousClock.now
         let recorder = RecordingModel(model)
-        let outcome = await TaskAgent(model: recorder, client: client).run { log.append($0) }
+        // TEST_RUNNER_GAUGE_AGENT_CONSOLE=1 prints the same step log as the app's console.
+        let console = ProcessInfo.processInfo.environment["GAUGE_AGENT_CONSOLE"] == "1" ? AgentConsoleLog() : nil
+        let outcome = await TaskAgent(model: recorder, client: client).run { event in
+            log.append(event)
+            if let text = console?.text(for: event) { print(text) }
+        }
         let elapsed = ContinuousClock.now - start
         let loadedMemory = Memory.activeMemory - before
 
@@ -457,7 +466,7 @@ extension VisionModelIntegrationTests {
                 details += "  [\(step)] skipped \(taskID)\n"
             case .modelOutput(let step, let text):
                 if !text.isEmpty { details += "  [\(step)] text: \(text.prefix(140))\n" }
-            case .finished: break
+            case .finished, .modelInput, .modelGeneration: break
             }
         }
         for result in score?.results ?? [] where !result.isCorrect {

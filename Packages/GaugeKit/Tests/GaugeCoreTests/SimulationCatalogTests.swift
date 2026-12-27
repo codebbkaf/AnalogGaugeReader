@@ -70,7 +70,9 @@ import Testing
         let files = try FileManager.default.contentsOfDirectory(atPath: Self.folder.path)
             .filter { !$0.hasPrefix(".") }
         for file in files {
-            #expect(text.contains("SimulationImages/\(file),"), "add SimulationImages/\(file) to membershipExceptions")
+            // Xcode writes names with "-" in quotes when it saves the project; both forms are the same.
+            let listed = text.contains("SimulationImages/\(file),") || text.contains("\"SimulationImages/\(file)\",")
+            #expect(listed, "add SimulationImages/\(file) to membershipExceptions")
         }
     }
 

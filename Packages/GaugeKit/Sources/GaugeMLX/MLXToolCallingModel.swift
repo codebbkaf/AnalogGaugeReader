@@ -33,6 +33,10 @@ public struct MLXToolCallingModel: ToolCallingModel {
         public let promptTokenCount: Int
         public let generatedTokenCount: Int
         public let reachedTokenLimit: Bool
+        /// The prompt as the model saw it after the chat template, special tokens included.
+        public let renderedPrompt: String
+        /// Wall time of the generation, prompt processing included.
+        public let duration: Duration
     }
 
     public let service: VisionModelService
@@ -66,7 +70,13 @@ public struct MLXToolCallingModel: ToolCallingModel {
             try await Self.run(messages: rawMessages, tools: specs, maxTokens: maxTokens, in: context)
         }
         lastGeneration.value = generation
-        return ToolCallOutputParser.parse(generation.rawText, tools: specs)
+        var response = ToolCallOutputParser.parse(generation.rawText, tools: specs)
+        response.rawOutput = generation.rawText
+        response.renderedPrompt = generation.renderedPrompt
+        response.usage = TokenUsage(
+            promptTokens: generation.promptTokenCount, generatedTokens: generation.generatedTokenCount,
+            duration: generation.duration, reachedTokenLimit: generation.reachedTokenLimit)
+        return response
     }
 
     // MARK: - Chat template input
@@ -134,6 +144,7 @@ public struct MLXToolCallingModel: ToolCallingModel {
     private static func run(
         messages: [[String: any Sendable]], tools: [ToolSpec], maxTokens: Int, in context: ModelContext
     ) async throws -> Generation {
+        let start = ContinuousClock.now
         var input = UserInput(prompt: "")
         input.prompt = .messages(messages)
         input.tools = tools.isEmpty ? nil : tools
@@ -141,6 +152,9 @@ public struct MLXToolCallingModel: ToolCallingModel {
         input.additionalContext = ["enable_thinking": false]
         let prepared = try await context.processor.prepare(input: input)
         try Task.checkCancellation()
+        // The exact text the model gets, for the app's log (a few thousand tokens: cheap to decode).
+        let renderedPrompt = context.tokenizer.decode(
+            tokenIds: prepared.text.tokens.asArray(Int.self), skipSpecialTokens: false)
 
         let (stream, generation) = try generateTokensTask(
             input: prepared,
@@ -163,7 +177,9 @@ public struct MLXToolCallingModel: ToolCallingModel {
             rawText: context.tokenizer.decode(tokenIds: tokens, skipSpecialTokens: true),
             promptTokenCount: prepared.text.tokens.size,
             generatedTokenCount: tokens.count,
-            reachedTokenLimit: info?.stopReason == .length)
+            reachedTokenLimit: info?.stopReason == .length,
+            renderedPrompt: renderedPrompt,
+            duration: ContinuousClock.now - start)
     }
 }
 

@@ -68,6 +68,24 @@ public struct AgentToolDefinition: Sendable, Equatable {
     }
 }
 
+/// Tokens of one generation step.
+public struct TokenUsage: Sendable, Equatable {
+    /// Tokens of the whole prompt: system prompt, tool definitions and the conversation so far.
+    public var promptTokens: Int
+    public var generatedTokens: Int
+    /// Wall time of the generation, prompt processing included.
+    public var duration: Duration?
+    /// True when generation stopped at the token limit, so the output may be cut off.
+    public var reachedTokenLimit: Bool
+
+    public init(promptTokens: Int, generatedTokens: Int, duration: Duration? = nil, reachedTokenLimit: Bool = false) {
+        self.promptTokens = promptTokens
+        self.generatedTokens = generatedTokens
+        self.duration = duration
+        self.reachedTokenLimit = reachedTokenLimit
+    }
+}
+
 /// What the model produced in one generation step.
 public struct ModelResponse: Sendable, Equatable {
     /// The visible text (without tool-call markup or hidden reasoning).
@@ -76,11 +94,22 @@ public struct ModelResponse: Sendable, Equatable {
     /// Tool-call markup the model implementation could not turn into a call at all (e.g. a
     /// `<tool_call>` block whose JSON has no name), as written.
     public var malformedToolCalls: [String]
+    /// The model's output before parsing, for logs. `nil` when the model does not give it.
+    public var rawOutput: String?
+    /// The exact prompt text after the chat template (tool definitions included), for logs.
+    public var renderedPrompt: String?
+    public var usage: TokenUsage?
 
-    public init(text: String = "", toolCalls: [AgentToolCall] = [], malformedToolCalls: [String] = []) {
+    public init(
+        text: String = "", toolCalls: [AgentToolCall] = [], malformedToolCalls: [String] = [],
+        rawOutput: String? = nil, renderedPrompt: String? = nil, usage: TokenUsage? = nil
+    ) {
         self.text = text
         self.toolCalls = toolCalls
         self.malformedToolCalls = malformedToolCalls
+        self.rawOutput = rawOutput
+        self.renderedPrompt = renderedPrompt
+        self.usage = usage
     }
 }
 
@@ -116,6 +145,12 @@ public struct AgentOutcome: Sendable, Equatable {
 
 /// Something that happened during a run, for showing the progress live.
 public enum AgentEvent: Sendable, Equatable {
+    /// Sent before each generation: the messages added to the conversation since the previous
+    /// step (all of them at step 1) and how many messages the model gets in total.
+    case modelInput(step: Int, newMessages: [AgentMessage], totalMessages: Int)
+    /// Sent after each generation, before `modelOutput`: what the model wrote before parsing,
+    /// the exact prompt text it got, and the tokens used (each `nil` if the model gives none).
+    case modelGeneration(step: Int, rawOutput: String?, renderedPrompt: String?, usage: TokenUsage?)
     /// The model's text of a step (may be empty when it only called tools).
     case modelOutput(step: Int, text: String)
     case toolCall(step: Int, name: String, arguments: String)
@@ -214,9 +249,15 @@ public struct TaskAgent: Sendable {
             AgentMessage(role: .user, content: Self.startMessage),
         ]
 
+        var sentMessageCount = 0
         while run.step < maxSteps {
             if Task.isCancelled { return .cancelled }
             run.step += 1
+            run.emit(
+                .modelInput(
+                    step: run.step, newMessages: Array(run.messages[sentMessageCount...]),
+                    totalMessages: run.messages.count))
+            sentMessageCount = run.messages.count
             let response: ModelResponse
             do {
                 response = try await model.generate(messages: run.messages, tools: tools)
@@ -226,6 +267,10 @@ public struct TaskAgent: Sendable {
                 return .failed("模型失敗。The model failed: \(error)")
             }
             if Task.isCancelled { return .cancelled }
+            run.emit(
+                .modelGeneration(
+                    step: run.step, rawOutput: response.rawOutput, renderedPrompt: response.renderedPrompt,
+                    usage: response.usage))
             run.emit(.modelOutput(step: run.step, text: response.text))
             run.messages.append(
                 AgentMessage(role: .assistant, content: response.text, toolCalls: response.toolCalls))

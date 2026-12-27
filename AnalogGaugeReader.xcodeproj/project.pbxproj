@@ -9,13 +9,13 @@
 /* Begin PBXBuildFile section */
 		9D926CA030D439F7001D636C /* GaugeCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9D926CA130D439F7001D636C /* GaugeCore */; };
 		9D926CA330D439F7001D636C /* GaugeMLX in Frameworks */ = {isa = PBXBuildFile; productRef = 9D926CA430D439F7001D636C /* GaugeMLX */; };
-		A1C0FFEE00000000000000B1 /* GaugeMCP in Frameworks */ = {isa = PBXBuildFile; productRef = A1C0FFEE00000000000000B2 /* GaugeMCP */; };
 		9D926CA530D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CA630D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit */; };
 		9D926CA930D439F7001D636C /* Qwen3.5-0.8B-4bit in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CA830D439F7001D636C /* Qwen3.5-0.8B-4bit */; };
 		9D926CAB30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CAA30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx */; };
 		9D926CAD30D439F7001D636C /* NeedleModels in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CAC30D439F7001D636C /* NeedleModels */; };
 		9D926CB030D439F7001D636C /* SimulationImages in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CB130D439F7001D636C /* SimulationImages */; };
 		9D926CB330D439F7001D636C /* SevenSegmentDetector.mlpackage in Resources */ = {isa = PBXBuildFile; fileRef = 9D926CB430D439F7001D636C /* SevenSegmentDetector.mlpackage */; };
+		A1C0FFEE00000000000000B1 /* GaugeMCP in Frameworks */ = {isa = PBXBuildFile; productRef = A1C0FFEE00000000000000B2 /* GaugeMCP */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -23,9 +23,9 @@
 		9D926CA630D439F7001D636C /* Qwen3-VL-2B-Instruct-4bit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Qwen3-VL-2B-Instruct-4bit"; path = "ModelAssets/Qwen3-VL-2B-Instruct-4bit"; sourceTree = "<group>"; };
 		9D926CA830D439F7001D636C /* Qwen3.5-0.8B-4bit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Qwen3.5-0.8B-4bit"; path = "ModelAssets/Qwen3.5-0.8B-4bit"; sourceTree = "<group>"; };
 		9D926CAA30D439F7001D636C /* SmolVLM2-500M-Video-Instruct-mlx */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "SmolVLM2-500M-Video-Instruct-mlx"; path = "ModelAssets/SmolVLM2-500M-Video-Instruct-mlx"; sourceTree = "<group>"; };
-		9D926CAC30D439F7001D636C /* NeedleModels */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "NeedleModels"; path = "ModelAssets/NeedleModels"; sourceTree = "<group>"; };
-		9D926CB130D439F7001D636C /* SimulationImages */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "SimulationImages"; path = "AnalogGaugeReader/SimulationImages"; sourceTree = "<group>"; };
-		9D926CB430D439F7001D636C /* SevenSegmentDetector.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; name = "SevenSegmentDetector.mlpackage"; path = "ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage"; sourceTree = "<group>"; };
+		9D926CAC30D439F7001D636C /* NeedleModels */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NeedleModels; path = ModelAssets/NeedleModels; sourceTree = "<group>"; };
+		9D926CB130D439F7001D636C /* SimulationImages */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SimulationImages; path = AnalogGaugeReader/SimulationImages; sourceTree = "<group>"; };
+		9D926CB430D439F7001D636C /* SevenSegmentDetector.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; name = SevenSegmentDetector.mlpackage; path = ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -33,42 +33,42 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				SimulationImages/catalog.json,
-				SimulationImages/chart-01.jpg,
-				SimulationImages/chart-02.jpg,
-				SimulationImages/chart-03.jpg,
-				SimulationImages/chart-04.jpg,
-				SimulationImages/chart-05.jpg,
-				SimulationImages/chart-06.jpg,
-				SimulationImages/chart-07.jpg,
-				SimulationImages/chart-08.png,
-				SimulationImages/chart-09.png,
-				SimulationImages/gauge-01.jpg,
-				SimulationImages/gauge-02.jpg,
-				SimulationImages/gauge-03.jpg,
-				SimulationImages/gauge-04.jpg,
-				SimulationImages/gauge-05.jpg,
-				SimulationImages/gauge-06.jpg,
-				SimulationImages/gauge-07.jpg,
-				SimulationImages/gauge-08.jpg,
-				SimulationImages/gauge-09.jpg,
-				SimulationImages/gauge-10.jpg,
-				SimulationImages/gauge-11.jpg,
-				SimulationImages/gauge-12.jpg,
-				SimulationImages/gauge-13.jpg,
-				SimulationImages/sevenseg-01.jpg,
-				SimulationImages/sevenseg-02.jpg,
-				SimulationImages/sevenseg-03.jpg,
-				SimulationImages/sevenseg-04.jpg,
-				SimulationImages/sevenseg-05.jpg,
-				SimulationImages/sevenseg-06.jpg,
-				SimulationImages/sevenseg-07.jpg,
-				SimulationImages/sevenseg-08.jpg,
-				SimulationImages/sevenseg-09.jpg,
-				SimulationImages/sevenseg-10.jpg,
-				SimulationImages/sevenseg-11.jpg,
-				SimulationImages/sevenseg-12.jpg,
-				SimulationImages/sevenseg-13.jpg,
-				SimulationImages/sevenseg-14.jpg,
+				"SimulationImages/chart-01.jpg",
+				"SimulationImages/chart-02.jpg",
+				"SimulationImages/chart-03.jpg",
+				"SimulationImages/chart-04.jpg",
+				"SimulationImages/chart-05.jpg",
+				"SimulationImages/chart-06.jpg",
+				"SimulationImages/chart-07.jpg",
+				"SimulationImages/chart-08.png",
+				"SimulationImages/chart-09.png",
+				"SimulationImages/gauge-01.jpg",
+				"SimulationImages/gauge-02.jpg",
+				"SimulationImages/gauge-03.jpg",
+				"SimulationImages/gauge-04.jpg",
+				"SimulationImages/gauge-05.jpg",
+				"SimulationImages/gauge-06.jpg",
+				"SimulationImages/gauge-07.jpg",
+				"SimulationImages/gauge-08.jpg",
+				"SimulationImages/gauge-09.jpg",
+				"SimulationImages/gauge-10.jpg",
+				"SimulationImages/gauge-11.jpg",
+				"SimulationImages/gauge-12.jpg",
+				"SimulationImages/gauge-13.jpg",
+				"SimulationImages/sevenseg-01.jpg",
+				"SimulationImages/sevenseg-02.jpg",
+				"SimulationImages/sevenseg-03.jpg",
+				"SimulationImages/sevenseg-04.jpg",
+				"SimulationImages/sevenseg-05.jpg",
+				"SimulationImages/sevenseg-06.jpg",
+				"SimulationImages/sevenseg-07.jpg",
+				"SimulationImages/sevenseg-08.jpg",
+				"SimulationImages/sevenseg-09.jpg",
+				"SimulationImages/sevenseg-10.jpg",
+				"SimulationImages/sevenseg-11.jpg",
+				"SimulationImages/sevenseg-12.jpg",
+				"SimulationImages/sevenseg-13.jpg",
+				"SimulationImages/sevenseg-14.jpg",
 			);
 			target = 9D926C8F30D439F6001D636C /* AnalogGaugeReader */;
 		};

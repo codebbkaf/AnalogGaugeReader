@@ -34,6 +34,25 @@ struct MCPCallRecord: Identifiable {
         }
     }
 
+    /// Tokens used by the language model in the current or latest run.
+    struct TokenStats: Equatable {
+        /// Sum over every step. Each step sends the whole conversation again, so this grows fast.
+        var promptTokens = 0
+        var generatedTokens = 0
+        /// Prompt length of the latest step: how full the model's context is.
+        var lastPromptTokens = 0
+        /// Time the model spent generating, summed over every step.
+        var generationTime = Duration.zero
+
+        var totalTokens: Int { promptTokens + generatedTokens }
+
+        /// Generated tokens per second of generation time, or nil before any generation.
+        var tokensPerSecond: Double? {
+            let seconds = Double(generationTime.components.seconds) + Double(generationTime.components.attoseconds) / 1e18
+            return seconds > 0 && generatedTokens > 0 ? Double(generatedTokens) / seconds : nil
+        }
+    }
+
     struct Summary {
         var correct: Int
         var total: Int
@@ -57,6 +76,7 @@ struct MCPCallRecord: Identifiable {
     private(set) var thumbnails: [String: UIImage] = [:]
     /// Errors that the model made (bad JSON, no tool call ...), newest last.
     private(set) var agentMessages: [String] = []
+    private(set) var tokens = TokenStats()
 
     /// The whole run (main actor). Cancelled only before the agent has started.
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -64,6 +84,10 @@ struct MCPCallRecord: Identifiable {
     @ObservationIgnored private var agentTask: Task<Void, Never>?
     @ObservationIgnored private var isCancelRequested = false
     @ObservationIgnored private var started: [Int: ContinuousClock.Instant] = [:]
+    /// Prints each step to the console (Xcode). AGENT_LOG_FULL_PROMPT=1 in the scheme's
+    /// environment prints the whole prompt at every step instead of only at step 1.
+    @ObservationIgnored private let consoleLog = AgentConsoleLog(
+        fullPromptEveryStep: ProcessInfo.processInfo.environment["AGENT_LOG_FULL_PROMPT"] == "1")
 
     static var catalogFolder: URL? {
         Bundle.main.url(forResource: "SimulationImages", withExtension: nil)
@@ -80,6 +104,7 @@ struct MCPCallRecord: Identifiable {
         calls = []
         summary = nil
         agentMessages = []
+        tokens = TokenStats()
         started = [:]
         isCancelRequested = false
         phase = .fetchingTasks
@@ -127,6 +152,10 @@ struct MCPCallRecord: Identifiable {
             return
         }
         tasks = sheet.list.tasks
+        Self.log("════ 今日任務模擬開始：\(agentModel.name)\(agentModel.isDemo ? "（模擬器假模型）" : "") ════")
+        for task in sheet.list.tasks {
+            Self.log("任務 \(task.taskID)｜\(task.imageID)｜\(task.answerType.rawValue)｜\(task.question)")
+        }
         await loadThumbnails(sheet.list.tasks, from: server.images)
 
         // 2. The model; it loads during its first generation.
@@ -167,6 +196,14 @@ struct MCPCallRecord: Identifiable {
                 correct: score?.correct ?? 0, total: score?.total ?? tasks.count,
                 duration: clock.now - start, steps: outcome.steps, callCount: calls.count)
             phase = .finished(outcome.reason)
+            for result in score?.results ?? [] {
+                Self.log(
+                    "評分 \(result.task.taskID) \(result.task.imageID)：填 \(result.answer ?? "（未填）")，"
+                        + "正確答案 \(result.expected.displayText) → \(result.isCorrect ? "✓" : "✗")")
+            }
+            Self.log(
+                "════ 結果：正確 \(score?.correct ?? 0)/\(score?.total ?? tasks.count)，\(outcome.steps) 步，"
+                    + "MCP 呼叫 \(calls.count) 次，token 輸入 \(tokens.promptTokens)、輸出 \(tokens.generatedTokens) ════")
         }
         task = nil
     }
@@ -182,8 +219,21 @@ struct MCPCallRecord: Identifiable {
         }
     }
 
+    private static func log(_ text: String) {
+        print("\(AgentConsoleLog.prefix) \(text)")
+    }
+
     private func handle(_ event: AgentEvent, at time: ContinuousClock.Instant) {
+        if let text = consoleLog.text(for: event) { print(text) }
         switch event {
+        case .modelInput:
+            break
+        case .modelGeneration(_, _, _, let usage):
+            guard let usage else { break }
+            tokens.promptTokens += usage.promptTokens
+            tokens.generatedTokens += usage.generatedTokens
+            tokens.lastPromptTokens = usage.promptTokens
+            if let duration = usage.duration { tokens.generationTime += duration }
         case .modelOutput:
             if phase == .loadingModel { phase = .running }
         case .toolCall(let step, let name, let arguments):

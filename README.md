@@ -80,6 +80,23 @@ sevenseg-10（VFD 一行兩個數字，不在訓練資料的樣式內）。
 
 ---
 
+### 防呆（MCP server 端）
+
+- 任務照片只能用對應種類的辨識工具；用錯會回錯誤，並說明該用哪個工具。
+- 一題的照片還沒被辨識工具讀過，就不能填答（`requiresReadingBeforeFill`，預設開啟）。
+- 還有沒讀也沒填的題目時，第一次 `submit_task_list` 會被擋下並列出待讀照片；第二次就放行。
+
+### Log 與 token
+
+執行今日任務模擬時，Xcode console 會印出每一步，以 `[今日任務]` 開頭：送給模型的新訊息、第 1 步完整的 rendered prompt
+（含工具定義）、模型原始輸出、每步的 token 數與速度、MCP 呼叫與結果、評分。
+在 scheme 的環境變數加上 `AGENT_LOG_FULL_PROMPT=1`，每一步都會印完整 prompt。畫面上也會顯示累計 token。
+Mac 上用 `TEST_RUNNER_GAUGE_AGENT_CONSOLE=1` 跑 `completesATaskListWithTheRealModel`，可以看到同樣的 log。
+
+詳細說明（MCP 介紹、工具清單、怎麼寫、應用）見 GitHub Pages：[`docs/index.md`](docs/index.md)。
+
+---
+
 ## 3. 今日任務模擬的流程
 
 ```

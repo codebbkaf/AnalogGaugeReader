@@ -23,6 +23,7 @@ public actor GaugeImageLibrary {
 
     private let catalogFolder: URL?
     private let catalogFiles: [String: String]
+    private let catalogKinds: [String: SimulationImage.Kind]
     private var userPhotos: [String: Data] = [:]
     private var nextUserNumber = 1
 
@@ -34,10 +35,16 @@ public actor GaugeImageLibrary {
             let catalog = try SimulationCatalog.load(from: catalogFolder)
             catalogFiles = Dictionary(
                 catalog.images.map { ($0.id, $0.file) }, uniquingKeysWith: { first, _ in first })
+            catalogKinds = Dictionary(
+                catalog.images.map { ($0.id, $0.kind) }, uniquingKeysWith: { first, _ in first })
         } else {
             catalogFiles = [:]
+            catalogKinds = [:]
         }
     }
+
+    /// What a catalog photo shows; `nil` for user photos and unknown ids.
+    public func kind(for id: String) -> SimulationImage.Kind? { catalogKinds[id] }
 
     /// The ids of the catalog photos, sorted.
     public var catalogIDs: [String] { catalogFiles.keys.sorted() }

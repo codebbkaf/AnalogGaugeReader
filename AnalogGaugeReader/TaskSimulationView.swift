@@ -6,6 +6,7 @@ import SwiftUI
 /// MCP tools, and every call is shown as it happens.
 struct TaskSimulationView: View {
     @State private var simulation = TaskSimulationModel()
+    @State private var wasInterrupted = false
 
     var body: some View {
         List {
@@ -38,6 +39,16 @@ struct TaskSimulationView: View {
             if simulation.phase != .idle {
                 Section {
                     statusRow
+                    if simulation.tokens.totalTokens > 0 {
+                        Label(
+                            "token：輸入 \(simulation.tokens.promptTokens.formatted()) · 輸出 \(simulation.tokens.generatedTokens.formatted())",
+                            systemImage: "number"
+                        )
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("tokenCounter")
+                    }
+                    if wasInterrupted { InterruptedNote() }
                 }
             }
 
@@ -49,6 +60,26 @@ struct TaskSimulationView: View {
                     LabeledContent("MCP 呼叫次數", value: "\(summary.callCount)")
                 }
                 .accessibilityIdentifier("summary")
+
+                Section {
+                    let tokens = simulation.tokens
+                    if tokens.totalTokens > 0 {
+                        LabeledContent("輸入 token（累計）", value: tokens.promptTokens.formatted())
+                        LabeledContent("輸出 token（累計）", value: tokens.generatedTokens.formatted())
+                        LabeledContent("合計", value: tokens.totalTokens.formatted())
+                        LabeledContent("最後一步的 prompt 長度", value: "\(tokens.lastPromptTokens.formatted()) token")
+                        if let speed = tokens.tokensPerSecond {
+                            LabeledContent("產生速度", value: speed.formatted(.number.precision(.fractionLength(1))) + " token/s")
+                        }
+                    } else {
+                        Text("模擬器的假模型不產生 token，實機才會顯示。").foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Token 用量")
+                } footer: {
+                    Text("每一步都會把系統提示、工具定義和到目前為止的整段對話重新送給模型，所以輸入 token 會隨步數快速增加。全部在 iPhone 上執行，不用付費。")
+                }
+                .accessibilityIdentifier("tokenUsage")
             }
 
             if !simulation.tasks.isEmpty {
@@ -83,6 +114,9 @@ struct TaskSimulationView: View {
         .navigationBarTitleDisplayMode(.inline)
         // Leaving the screen stops the run, which also releases the model.
         .onDisappear { simulation.cancel() }
+        .runsModelsInForegroundOnly(
+            isRunning: simulation.phase.isBusy, wasInterrupted: $wasInterrupted
+        ) { simulation.cancel() }
     }
 
     @ViewBuilder private var statusRow: some View {
