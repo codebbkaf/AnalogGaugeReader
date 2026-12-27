@@ -1,0 +1,286 @@
+import CoreGraphics
+import Foundation
+import GaugeCore
+import MCP
+
+/// The app's MCP server: its recognition features as MCP tools, reachable only inside the app.
+///
+/// There is no network port. `connect()` starts a server on one end of the SDK's
+/// `InMemoryTransport` pair and returns a client connected to the other end.
+///
+/// Tool failures (unknown `image_id`, bad arguments, a reader that throws) are returned as tool
+/// results with `isError: true` and a readable bilingual message, so that a language model can see
+/// them and retry. Only an unknown tool name is a protocol error.
+public actor GaugeMCPServer {
+    public static let name = "AnalogGaugeReader"
+    public static let version = "1.0.0"
+
+    public let images: GaugeImageLibrary
+    private let recognizers: any GaugeRecognizing
+    private var servers: [Server] = []
+
+    public init(images: GaugeImageLibrary, recognizers: any GaugeRecognizing) {
+        self.images = images
+        self.recognizers = recognizers
+    }
+
+    /// Every tool, in the order of `tools/list`.
+    public static var tools: [Tool] { GaugeToolName.allCases.map(\.tool) }
+
+    /// Starts a server session on an in-memory transport and returns a client connected to it.
+    /// Call `stop()` when done.
+    public func connect(clientName: String = "AnalogGaugeReader-agent") async throws -> Client {
+        let server = Server(name: Self.name, version: Self.version, capabilities: [.tools])
+        await server.setHandler(for: ListTools.self) { _, _ in
+            ListTools.Result(tools: GaugeMCPServer.tools)
+        }
+        await server.setHandler(for: CallTool.self) { [self] params, _ in
+            guard let tool = GaugeToolName(rawValue: params.name) else {
+                throw MCPError.invalidParams("Unknown tool: \(params.name)")
+            }
+            return await call(tool, params.arguments ?? [:])
+        }
+        let (clientTransport, serverTransport) = InMemoryTransport.makePair()
+        try await server.start(transport: serverTransport)
+        servers.append(server)
+        let client = Client(name: clientName, version: Self.version)
+        try await client.connect(transport: clientTransport)
+        return client
+    }
+
+    /// Stops every server session started by `connect()`.
+    public func stop() async {
+        for server in servers { await server.stop() }
+        servers = []
+    }
+
+    /// Runs a tool directly, the same way `tools/call` does.
+    public func call(_ tool: GaugeToolName, _ arguments: [String: Value]) async -> CallTool.Result {
+        do {
+            switch tool {
+            case .listRecognitionMethods:
+                return try Self.result(MethodList(methods: RecognitionMethodInfo.all))
+            case .readAnalogGauge:
+                let id = try Self.imageID(arguments)
+                let method = try Self.needleMethod(arguments)
+                let image = try await images.image(for: id)
+                let reading = try await recognizers.readGauge(image, method: method)
+                return try Self.result(GaugeResult(imageID: id, reading: reading))
+            case .readSevenSegment:
+                let id = try Self.imageID(arguments)
+                let image = try await images.image(for: id)
+                let reading = try await recognizers.readSevenSegment(image)
+                return try Self.result(SevenSegmentResult(imageID: id, reading: reading))
+            case .readChartOrTable:
+                let id = try Self.imageID(arguments)
+                let image = try await images.image(for: id)
+                let reading = try await recognizers.readChartOrTable(image)
+                return try Self.result(ChartResult(imageID: id, reading: reading))
+            case .compareValue:
+                let value = try Self.number("value", arguments)
+                let threshold = try Self.number("threshold", arguments)
+                let comparison = try Self.compareOperator(arguments)
+                return .text(comparison.compare(value, threshold) ? "yes" : "no")
+            }
+        } catch {
+            return .error(Self.message(for: error))
+        }
+    }
+
+    // MARK: Arguments
+
+    /// A wrong or missing argument.
+    struct ArgumentError: Error, CustomStringConvertible {
+        var description: String
+    }
+
+    private static func imageID(_ arguments: [String: Value]) throws -> String {
+        guard let id = arguments["image_id"]?.stringValue?.trimmingCharacters(in: .whitespaces),
+            !id.isEmpty
+        else {
+            throw ArgumentError(description: "缺少參數 image_id（字串）。Missing argument image_id (string).")
+        }
+        return id
+    }
+
+    private static func needleMethod(_ arguments: [String: Value]) throws -> NeedleMethodID {
+        guard let value = arguments["method"], !value.isNull else { return .default }
+        let allowed = NeedleMethodID.allCases.map(\.rawValue).joined(separator: ", ")
+        guard let text = value.stringValue, let method = NeedleMethodID(rawValue: text) else {
+            throw ArgumentError(description: """
+                method 只能是 \(allowed)（只允許 Core ML 指針做法）。\
+                method must be one of \(allowed) (Core ML needle methods only).
+                """)
+        }
+        return method
+    }
+
+    /// Numbers may also come as strings ("6.2"), which small models often send.
+    private static func number(_ key: String, _ arguments: [String: Value]) throws -> Double {
+        if let number = arguments[key]?.numberValue, number.isFinite { return number }
+        if let text = arguments[key]?.stringValue,
+            let number = Double(text.trimmingCharacters(in: .whitespaces)), number.isFinite
+        {
+            return number
+        }
+        throw ArgumentError(description: "參數 \(key) 必須是數字。Argument \(key) must be a number.")
+    }
+
+    private static func compareOperator(_ arguments: [String: Value]) throws -> CompareOperator {
+        let allowed = CompareOperator.allCases.map(\.rawValue).joined(separator: " ")
+        guard let text = arguments["operator"]?.stringValue?.trimmingCharacters(in: .whitespaces),
+            let comparison = CompareOperator(rawValue: text)
+        else {
+            throw ArgumentError(description: """
+                operator 只能是 \(allowed)。operator must be one of \(allowed).
+                """)
+        }
+        return comparison
+    }
+
+    private static func message(for error: any Error) -> String {
+        switch error {
+        case let error as ArgumentError: error.description
+        case let error as GaugeImageLibrary.LibraryError: error.description
+        case let error as GaugeRecognizerError: error.description
+        default: "辨識失敗。Recognition failed: \(error)"
+        }
+    }
+
+    // MARK: Results
+
+    /// The JSON as text (what a language model reads) plus the same as `structuredContent`.
+    private static func result(_ payload: some Encodable) throws -> CallTool.Result {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let json = String(decoding: try encoder.encode(payload), as: UTF8.self)
+        return try .structured(payload, content: [.text(json)])
+    }
+}
+
+// MARK: - Payloads
+
+struct MethodList: Encodable {
+    var methods: [RecognitionMethodInfo]
+}
+
+struct GaugeResult: Encodable {
+    var imageID: String
+    var method: String
+    /// `value`, `no_reading` or `unclear`.
+    var status: String
+    var value: Double?
+    var unit: String?
+    /// `high`, `medium`, `low`, or absent.
+    var confidence: String?
+    var outOfRange: Bool?
+    var explanation: String
+
+    enum CodingKeys: String, CodingKey {
+        case imageID = "image_id", method, status, value, unit, confidence
+        case outOfRange = "out_of_range", explanation
+    }
+
+    init(imageID: String, reading: GaugeToolReading) {
+        self.imageID = imageID
+        method = reading.method.rawValue
+        switch reading.outcome {
+        case .value(let value, let unit, let confidence, let isOutOfRange):
+            status = "value"
+            self.value = (value * 1000).rounded() / 1000
+            // The printed scale may have no readable unit.
+            self.unit = unit.isEmpty ? nil : unit
+            self.confidence = confidence?.rawValue
+            outOfRange = isOutOfRange
+            explanation = "指針與刻度數字推算出讀值 \(Self.format(value))"
+                + (unit.isEmpty ? "（刻度上讀不到單位）" : " \(unit)")
+                + (isOutOfRange ? "，指針超出刻度範圍" : "")
+                + (confidence == .low ? "；信心低，請謹慎使用" : "")
+                + "。The value was computed from the needle and the printed scale."
+        case .noReading(let reason):
+            status = "no_reading"
+            explanation = Self.explanation(for: reason)
+        case .unclearAnswer(let answer):
+            status = "unclear"
+            explanation = "辨識結果不是數值。The method did not give a value: \(answer)"
+        }
+    }
+
+    private static func format(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0...3)).grouping(.never))
+    }
+
+    private static func explanation(for reason: PartialGaugeAnalysis.Reason) -> String {
+        switch reason {
+        case .dialNotFound: "找不到錶盤，讀不出數值。The dial was not found."
+        case .tooFewMarks:
+            "刻度數字太少或彼此不一致，讀不出數值。Too few printed scale numbers were read, or they disagree."
+        case .needleNotFound: "找不到指針，讀不出數值。The needle was not found."
+        case .needleBeyondMarks:
+            "指針超出可讀到的刻度，讀不出數值。The needle is beyond the readable scale numbers."
+        }
+    }
+}
+
+struct SevenSegmentResult: Encodable {
+    var imageID: String
+    /// The main line exactly as displayed, `""` if nothing was found.
+    var text: String
+    var value: Double?
+    var confidence: Double
+    /// Every line, if the display shows more than one.
+    var lines: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case imageID = "image_id", text, value, confidence, lines
+    }
+
+    init(imageID: String, reading: SevenSegmentReading) {
+        self.imageID = imageID
+        let main = reading.mainLineIndex.map { reading.lines[$0] }
+        text = main?.text ?? ""
+        value = main?.value ?? reading.value
+        confidence = (reading.confidence * 100).rounded() / 100
+        lines = reading.lines.map(\.text)
+    }
+}
+
+struct ChartResult: Encodable {
+    struct Pair: Encodable {
+        var label: String
+        var value: Double
+        var valueText: String
+
+        enum CodingKeys: String, CodingKey {
+            case label, value, valueText = "value_text"
+        }
+    }
+
+    struct Text: Encodable {
+        var text: String
+        /// x, y, width, height in photo pixels, origin top-left, rounded.
+        var box: [Int]
+    }
+
+    var imageID: String
+    var table: [[String]]?
+    var pairs: [Pair]
+    var texts: [Text]
+
+    enum CodingKeys: String, CodingKey {
+        case imageID = "image_id", table, pairs, texts
+    }
+
+    init(imageID: String, reading: ChartTableReading) {
+        self.imageID = imageID
+        table = reading.table
+        pairs = reading.pairs.map { Pair(label: $0.label, value: $0.value, valueText: $0.valueText) }
+        texts = reading.texts.map {
+            Text(
+                text: $0.text,
+                box: [$0.box.minX, $0.box.minY, $0.box.width, $0.box.height].map {
+                    Int($0.rounded())
+                })
+        }
+    }
+}

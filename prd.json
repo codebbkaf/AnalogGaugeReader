@@ -131,8 +131,8 @@
         "Tests pass"
       ],
       "priority": 8,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "MCP Swift SDK 1.0.0 (exact) with its InMemoryTransport; GaugeKit platforms raised to iOS 18 / macOS 15. 'gaugelens_mv2npp' interpreted as gaugelens first, mv2npp if no value. GaugeMCP is a product but not yet linked into the app (US-012). Real catalog gauges mostly give no_reading with the Core ML needle methods (existing pipeline limit)."
     },
     {
       "id": "US-009",
