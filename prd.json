@@ -58,8 +58,8 @@
         "Tests pass"
       ],
       "priority": 3,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "GaugeCore/LiveVoteTally.swift (Foundation only). 13 tests in LiveVoteTallyTests; GaugeCoreTests 177/177 passed; app build succeeded. This repo has no A/B or needleEstimated types: callers pass [A, B] candidates and estimated/out-of-range values as plain GaugeVoteCandidates."
     },
     {
       "id": "US-004",

@@ -56,6 +56,7 @@ Started: 2026-12-30
 - Seven-segment baseline before this run (2026-12-30): the 4 Mitutoyo photos give `5`, `5`, `` and `` with `SevenSegmentReader` (0/4 exact). A probe showed that tuning the reader's search (zoom-out, multi-scale voting) does NOT fix them: the model itself misses the first 0, reads 3 as 7, misses the thin minus and finds false dots. Do not change the reader's search; fine-tune the model.
 - Gaugelens' needle pipeline is ahead of this repo's (limit arrows, setpoint hands, A/B candidates, recognition trace, `NeedleStripe`, `locatePivot`): when porting, never overwrite Gaugelens needle files with this repo's versions. Gaugelens' `Package.swift` must keep NO external dependencies (the target machine is offline).
 - Seven-segment fine-tuning: `train.py --init <our own .pt> --train-split X --val-split val val_lcd` (weights only, fresh schedule; best = mean char accuracy over the val splits); `--eval-only --checkpoint X --val-split ...` evaluates any checkpoint. Measure a candidate Core ML model in Swift WITHOUT replacing the app's model: export to /tmp, then `TEST_RUNNER_SEVENSEG_MODEL=/tmp/x/SevenSegmentDetector.mlpackage TEST_RUNNER_SEVENSEG_MEASURE=1` with `-only-testing:` `measuresTaskPhotos()` and `measuresReferencePhotos()` (~1 min). The app's seven-segment model is still the ORIGINAL one (US-002 did not replace it).
+- Live voting: `LiveVoteTally` (`GaugeCore`, value type): `record(.gauge([A, B?]) | .sevenSegment(text:confidence:) | .nothing)`, `ranking` -> `[LiveVoteRow]` (display, value, unit, votes, percent, meanConfidence), `frames`/`unreadFrames`/`totalVotes`, `reset()`. Gauge candidates carry `scaleMin`/`scaleMax` so the grouping step comes from each reading's own full scale.
 - `scripts/ralph/ralph.sh` archives when `scripts/ralph/.last-branch` differs from prd.json's branchName; it was set to this run's branch by hand after archiving, so it will not archive again.
 ---
 
@@ -106,4 +107,15 @@ Started: 2026-12-30
   - Fine-tuning on a 12k mix (35 % lcd_thin) cost task photo sevenseg-06 (-0.4 -> -0.86) and lowered confidences on the task photos, even though the old synthetic val went UP. The synthetic val does not guard the real photos.
   - US-006 must NOT say the model is the fine-tuned version (it was not replaced). US-008 ports the ORIGINAL committed mlpackage.
   - xcodebuild output: grep with `^\*\* TEST` (a loose `failed` pattern matches log noise and `head` can cut the verdict); or read the newest xcresult with `xcresulttool get test-results summary`.
+---
+
+## 2026-12-30 - US-003
+- Added `LiveVoteTally` (GaugeCore, Foundation only): one vote per frame with a value whatever its confidence; empty gauge candidate list / empty seven-segment text / `.nothing` only count as unread; with A/B only the first candidate votes. Gauge groups = unit + value rounded to 10^floor(log10(fullScale/100)) (3 significant digits without a full scale), formatted with exactly that step's decimals; seven-segment groups = trimmed main-line text. Ranking: votes, mean confidence, first seen. Rows give display (value + unit), votes, percent, mean confidence.
+- 13 Swift Testing tests (`LiveVoteTallyTests`): low confidence votes, estimated/out-of-range vote, unread not ranked, steps for full scales 1000/1/25 (and grouping with each), 3 significant digits, units separate, seven-segment text grouping, tie order, A/B only A, reset.
+- Verified: `-only-testing:GaugeCoreTests` -> 177 tests in 21 suites passed, ** TEST SUCCEEDED **; app typecheck ** BUILD SUCCEEDED **. MLX/MCP test targets not rerun (new file only, nothing they use changed).
+- Files: Packages/GaugeKit/Sources/GaugeCore/LiveVoteTally.swift, Packages/GaugeKit/Tests/GaugeCoreTests/LiveVoteTallyTests.swift, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - This repo has no `needleEstimated` or A/B candidate types (they exist only in Gaugelens). The tally takes plain `GaugeVoteCandidate`s, so US-005 maps `GaugeReadingMethod` results into it and US-008 can port it unchanged and map Gaugelens' A/B there.
+  - Groups are keyed by unit + the FORMATTED rounded value, so the same rounded number from readings with different full scales still lands in one group, and float noise never splits a group.
+  - `-only-testing:GaugeCoreTests` takes about 2 minutes and avoids the 10+ minute MLX run when only GaugeCore changed.
 ---
