@@ -7,6 +7,7 @@ struct HomeView: View {
     let startLiveGauge: () -> Void
     let takeSevenSegmentPhoto: () -> Void
     let chooseSevenSegmentPhoto: () -> Void
+    let startLiveSevenSegment: () -> Void
 
     var body: some View {
         ScrollView {
@@ -67,6 +68,12 @@ struct HomeView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
+                    Button(action: startLiveSevenSegment) {
+                        Label("即時辨識", systemImage: "video").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .accessibilityLabel("七段顯示器：即時辨識")
                 }
 
                 Divider()
@@ -97,5 +104,5 @@ struct HomeView: View {
     NavigationStack { HomeView(
             isCameraAvailable: true, takePhoto: {}, choosePhoto: {}, startLiveGauge: {},
             takeSevenSegmentPhoto: {},
-            chooseSevenSegmentPhoto: {}) }
+            chooseSevenSegmentPhoto: {}, startLiveSevenSegment: {}) }
 }

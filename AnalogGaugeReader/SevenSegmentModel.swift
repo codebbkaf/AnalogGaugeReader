@@ -14,6 +14,24 @@ enum SevenSegmentModelInfo {
     /// Below this, the result screen asks the user to check the value. On the 14 task photos,
     /// correct readings were mostly above 0.9 and the clearly wrong "66." scored 0.36.
     static let lowConfidence = 0.6
+    /// The 「參與辨識的模型」 line of live reading. 2,580,440 is the PyTorch parameter count of
+    /// the trained network (`scripts/sevenseg/README.md`); US-002's fine-tuned model did NOT
+    /// replace the app's model, so this is the original one.
+    static let liveModelLine = "七段顯示器偵測（自訓練，CenterNet 式）— 2,580,440 參數"
+    /// The seven-segment photo the simulator sends instead of camera frames (reads `-0.4`).
+    static let liveTestImages = ["sevenseg-06.jpg"]
+
+    /// Live reading: every frame goes through `SevenSegmentReader.read`; the main line's text
+    /// votes. Nothing is loaded until the first frame is read.
+    static func liveRecognizer() -> LiveRecognizer {
+        let detector = SevenSegmentDetector(
+            modelURL: Bundle.main.bundleURL.appending(path: "SevenSegmentDetector.mlmodelc"))
+        let reader = SevenSegmentReader(detector: detector)
+        return LiveRecognizer(
+            title: "即時辨識：七段顯示器", models: [liveModelLine], testImages: liveTestImages,
+            read: { image in try await reader.read(image).liveResult },
+            release: { Task { await detector.unload() } })
+    }
 }
 
 /// Reads seven-segment displays in the app. Keeps the model loaded while the screen is open.

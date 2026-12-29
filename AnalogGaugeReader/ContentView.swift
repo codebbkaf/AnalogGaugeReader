@@ -35,7 +35,10 @@ struct ContentView: View {
                 choosePhoto: { purpose = .gauge; isPickerPresented = true },
                 startLiveGauge: { isLiveMethodChoicePresented = true },
                 takeSevenSegmentPhoto: { purpose = .sevenSegment; openCamera() },
-                chooseSevenSegmentPhoto: { purpose = .sevenSegment; isPickerPresented = true }
+                chooseSevenSegmentPhoto: { purpose = .sevenSegment; isPickerPresented = true },
+                startLiveSevenSegment: {
+                    liveSession = LiveSession(recognizer: SevenSegmentModelInfo.liveRecognizer())
+                }
             )
             .navigationDestination(item: $photo) { photo in
                 PhotoPreviewView(photo: photo, comparison: comparison) {

@@ -111,8 +111,8 @@
         "Verify in simulator: screenshot via the /tmp UI-test driver pattern in progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 6,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Done 2026-12-30. Main-line vote via SevenSegmentReading.liveResult (GaugeCore). Model line has no fine-tuned note: US-002 did not replace the app's model. Simulator test frame sevenseg-06.jpg: 38 frames, first place -0.4 (100%, 93%). Real camera frames need a device check."
     },
     {
       "id": "US-007",

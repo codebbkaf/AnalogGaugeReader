@@ -151,3 +151,16 @@ Started: 2026-12-30
   - Piping `xcodebuild test` into `head` can kill it early (SIGPIPE): write the log to a file and grep that.
   - US-006 can copy the pattern: a `LiveRecognizer` built once in ContentView state, a home button, and the same UI driver (the real app already uses test frames in the simulator).
 ---
+
+## 2026-12-30 03:00-03:15 - US-006
+- Home seven-segment section: new 「即時辨識」 button (accessibility label 「七段顯示器：即時辨識」) -> `LiveRecognitionView` with `SevenSegmentModelInfo.liveRecognizer()` (one `SevenSegmentDetector` + `SevenSegmentReader` per session; `release` unloads the detector). No method choice (one model).
+- Each frame: `SevenSegmentReader.read(image).liveResult` -> tally. `SevenSegmentReading.liveResult` (new, GaugeCore `LiveSevenSegmentVote.swift`): main line's trimmed text + that line's confidence; no main line / empty text = `.nothing`. 3 new tests (`LiveSevenSegmentVoteTests`).
+- 「參與辨識的模型」: 「七段顯示器偵測（自訓練，CenterNet 式）— 2,580,440 參數」 (PyTorch count from scripts/sevenseg/README.md); no fine-tuned note because US-002 did not replace the app's model. Simulator test frame: `sevenseg-06.jpg` only (answer -0.4).
+- Verified: `-only-testing:GaugeCoreTests` 187 tests in 23 suites passed ** TEST SUCCEEDED **; app typecheck ** BUILD SUCCEEDED **. Simulator: real app (Release), xcodegen UI driver /tmp/agr-us006-drive, iPhone 17 Pro iOS 27.0 made with simctl create and deleted afterwards, ** TEST SUCCEEDED **. Observed: home shows the new button under the seven-segment 拍照/從相簿選取; after 10 s 37 frames, 0 unread, 0.23 s/frame, ranking `-0.4` 37 票 100% 平均信心 93%; after 停止 full ranking first row `-0.4` 38 票; model block shows the exact line. Screenshots in /tmp/agr-us006-drive/shots.
+- NOT verified: real camera frames on a device.
+- Files: AnalogGaugeReader/{SevenSegmentModel.swift, ContentView.swift, HomeView.swift}, Packages/GaugeKit/Sources/GaugeCore/LiveSevenSegmentVote.swift, Packages/GaugeKit/Tests/GaugeCoreTests/LiveSevenSegmentVoteTests.swift, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - `SevenSegmentReading`'s memberwise init is internal: tests that build readings by hand need `@testable import GaugeCore`.
+  - Two home buttons are both labelled 「即時辨識」; the seven-segment one has accessibility label 「七段顯示器：即時辨識」, so UI drivers should use that (the gauge one is `app.buttons["即時辨識"].firstMatch`).
+  - `simctl` needs `DEVELOPER_DIR=/Applications/Xcode_27_1.app/Contents/Developer` exported too, or xcrun cannot find it.
+---
