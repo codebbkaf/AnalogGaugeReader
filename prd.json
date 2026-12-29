@@ -210,8 +210,8 @@
         "Tests pass (Gaugelens)"
       ],
       "priority": 12,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Gaugelens main fast-forwarded 27a7c5c -> 91ff41f (main was an ancestor of feat/mv2npp-pivot-scale, which is an ancestor of ralph/offline-port; plain `git merge`, no rebase, no force). On main: app ** BUILD SUCCEEDED **; package tests ** TEST SUCCEEDED ** (22 + 176 passed, 0 failed). `git push origin main` OK (27a7c5c..91ff41f); `git ls-remote origin main` = 91ff41f = local main. AnalogGaugeReader not pushed."
     }
   ]
 }

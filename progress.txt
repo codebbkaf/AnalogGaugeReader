@@ -233,3 +233,14 @@ Started: 2026-12-30
   - A clean clone in /tmp loses the sibling repo, so `readsPhotosOfDisplays()` skips there: 10 skips is the expected count in a clean clone, 9 next to AnalogGaugeReader.
   - Building the clean clone did NOT rewrite its project.pbxproj (git status clean), unlike earlier builds in the main Gaugelens checkout.
 ---
+
+## 2026-12-30 - US-012
+- Gaugelens (`../AnalogGaugeReader_Gaugelens`): `git checkout main && git merge feat/mv2npp-pivot-scale && git merge ralph/offline-port`. Both were fast-forwards (main 27a7c5c was an ancestor of feat/mv2npp-pivot-scale 4634ea2, which is an ancestor of ralph/offline-port 91ff41f), so main = 91ff41f with no merge commit; no rebase, no force push.
+- On main: Typecheck (Debug, generic iOS Simulator) `** BUILD SUCCEEDED **`; package tests (`xcodebuild test -scheme GaugeKit -destination 'platform=macOS'`) `** TEST SUCCEEDED **` (22 tests in 4 suites + 176 tests in 26 suites passed; the "PNG read error" lines in the log come from tests that feed bad data and are expected).
+- `git push origin main`: `27a7c5c..91ff41f  main -> main`. `git ls-remote origin main` = 91ff41fcac458b03483d57e5bc16de18fe57b84e = local main.
+- AnalogGaugeReader was NOT pushed; only prd.json/progress.txt committed locally here.
+- Files changed: prd.json, progress.txt (this repo). Gaugelens: only the main ref moved.
+- **Learnings for future iterations:**
+  - The shell's default developer dir is CommandLineTools: every xcodebuild call (also in Gaugelens) needs `export DEVELOPER_DIR=/Applications/Xcode_27_1.app/Contents/Developer` first.
+  - Gaugelens main now has everything (models, seven-segment, live mode, offline scripts); the Gaugelens checkout is left on `main`.
+---
