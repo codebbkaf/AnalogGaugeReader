@@ -4,6 +4,7 @@ struct HomeView: View {
     let isCameraAvailable: Bool
     let takePhoto: () -> Void
     let choosePhoto: () -> Void
+    let startLiveGauge: () -> Void
     let takeSevenSegmentPhoto: () -> Void
     let chooseSevenSegmentPhoto: () -> Void
 
@@ -37,6 +38,11 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+
+                    Button(action: startLiveGauge) {
+                        Label("即時辨識", systemImage: "video").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
                 }
                 .controlSize(.large)
 
@@ -89,6 +95,7 @@ struct HomeView: View {
 
 #Preview {
     NavigationStack { HomeView(
-            isCameraAvailable: true, takePhoto: {}, choosePhoto: {}, takeSevenSegmentPhoto: {},
+            isCameraAvailable: true, takePhoto: {}, choosePhoto: {}, startLiveGauge: {},
+            takeSevenSegmentPhoto: {},
             chooseSevenSegmentPhoto: {}) }
 }

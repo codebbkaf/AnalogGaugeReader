@@ -2,7 +2,7 @@
 
 iPhone App（iOS 26.6），全部在裝置上執行：
 
-- **指針式儀表**：Vision 找刻度數字 + Core ML 指針模型（gaugelens / mv2npp），必要時問內建視覺語言模型。
+- **指針式儀表**：Vision 找刻度數字 + Core ML 指針模型（gaugelens / mv2npp），必要時問內建視覺語言模型；也可用相機即時辨識、投票選值（第 6 節）。
 - **七段顯示器**：自己訓練的 Core ML 偵測模型（本文件第 1 節）。
 - **表格與圖表**：Vision（`RecognizeDocumentsRequest` + `RecognizeTextRequest`）。
 - **App 內 MCP server**：把上面的辨識功能和「今日任務單」包成 MCP 工具（第 2 節）。
@@ -221,7 +221,33 @@ gaugelens 不輸出軸心和刻度點，所以這三項只對 mv2npp 有效，ga
 
 ---
 
-## 6. 已知限制
+## 6. 指針錶的即時辨識
+
+首頁指針錶區塊的「即時辨識」先選做法，只提供 Core ML 做法（語言模型每張要好幾秒）：
+gaugelens、mv2npp、gaugelens + mv2npp 互相檢查。相機畫面一張讀完才取下一張（不排隊），
+每張用該做法的 `GaugeReadingMethod.read`，有讀值就記一票（`LiveGaugeVote` → `LiveVoteTally`，`GaugeCore`），
+停止後依票數排行，點一列選定數值。模擬器沒有相機，改用 `gauge-01.jpg`、`gauge-02.jpg` 輪流當測試畫面。
+
+- **互相檢查**（即時模式）：兩個模型各讀一次；單位相同且相差不到較大值的 2% 時算一致，取信心較高者的值、信心 +0.2；
+  不一致時信心較高者投票（信心減半），另一個只當第二候選；只有一個讀到就用那一個。
+- 讀值沒有帶刻度全程，所以排行把讀值取 3 位有效數字分組（例如 `20.4 bar`）。
+
+### 參與辨識的模型與參數量
+
+| 模型 | 架構 | 參數量 |
+|---|---|---|
+| gaugelens（`GaugelensPoints`） | ResNet-18 + 3 層反卷積熱圖 | 15,367,812（約 15.4 M） |
+| mv2npp-gauge-pose（`GaugePose`） | YOLO11s-pose | 9,701,154（約 9.7 M） |
+| Apple Vision 文字辨識（讀刻度數字） | 系統內建 | 參數未公開 |
+
+數法：`python3 scripts/count_model_params.py ModelAssets/NeedleModels/*.mlmodelc`，加總編譯後 `model.mil` 裡
+所有非純量的浮點常數（卷積權重與偏差；轉檔時 BatchNorm 已併進卷積），不算 YOLO 的 anchor/stride 表（42,000 個值）。
+因為 BatchNorm 已併入，數字比 PyTorch 原始模型略少：同樣數法在七段模型得 2,577,560，PyTorch 數的是 2,580,440。
+App 裡以常數顯示（`LiveGaugeMethod`）。
+
+---
+
+## 7. 已知限制
 
 - **Qwen3.5 0.8B 容易填錯格式、也容易不讀照片就亂填**：正確率 16.7% 幾乎等於猜。只適合展示流程，不適合實際使用。
 - **Qwen3-VL 2B 不一定會送出**（5 份裡 2 份到 40 步上限），遇到讀不到的照片會重複呼叫；每份任務單約 1 分鐘（Mac Release，iPhone 會更慢）。
@@ -233,7 +259,7 @@ gaugelens 不輸出軸心和刻度點，所以這三項只對 mv2npp 有效，ga
 
 ---
 
-## 7. 照片出處
+## 8. 照片出處
 
 任務照片共 36 張，在 `AnalogGaugeReader/SimulationImages/`，每張的標題、作者、授權、來源網址都記在
 [`catalog.json`](AnalogGaugeReader/SimulationImages/catalog.json)，App 的「今日任務模擬 → 照片出處」頁面也逐張列出（網址可點）。

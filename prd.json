@@ -95,8 +95,8 @@
         "Verify in simulator: screenshot via the /tmp UI-test driver pattern in progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 5,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Done 2026-12-30. 互相檢查 did not exist in this repo: added as a live-only combination of the two methods' final values (LiveGaugeVote.crossChecked), not Gaugelens' needle-level CheckedNeedle. Parameter counts via scripts/count_model_params.py: gaugelens 15,367,812, mv2npp 9,701,154. Real camera frames need a device check."
     },
     {
       "id": "US-006",
