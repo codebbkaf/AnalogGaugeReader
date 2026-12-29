@@ -194,8 +194,8 @@
         "Tests pass (Gaugelens)"
       ],
       "priority": 11,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Gaugelens commit 91ff41f. Clean clone /tmp/glr-clean (git clone --branch ralph/offline-port of the local repo): app ** BUILD SUCCEEDED ** (-disableAutomaticPackageResolution, no Run Script phases, all 3 models in the bundle); package tests ** TEST SUCCEEDED ** 188 passed, 10 skipped, 0 failed. Largest file GaugePose weight.bin 38,985,152 bytes. Python scripts not run in a fresh venv (setup.sh needs pip/network); generate.py smoke-tested with the existing venv."
     },
     {
       "id": "US-012",
