@@ -396,9 +396,12 @@ struct GaugeResult: Encodable {
             outOfRange = isOutOfRange
             explanation = "指針與刻度數字推算出讀值 \(Self.format(value))"
                 + (unit.isEmpty ? "（刻度上讀不到單位）" : " \(unit)")
-                + (isOutOfRange ? "，指針超出刻度範圍" : "")
+                // "Out of range" alone made a small model read the same photo again and again.
+                + (isOutOfRange ? "，指針停在刻度端點外，讀值取最近的端點（例如停在 0 以下即為 0）" : "")
                 + (confidence == .low ? "；信心低，請謹慎使用" : "")
-                + "。The value was computed from the needle and the printed scale."
+                + "。再讀一次也是同樣結果。The value was computed from the needle and the printed scale"
+                + (isOutOfRange ? "; the needle rests beyond the end of the scale, so the end's value is given" : "")
+                + ". Reading the photo again gives the same result."
         case .noReading(let reason):
             status = "no_reading"
             explanation = Self.explanation(for: reason)

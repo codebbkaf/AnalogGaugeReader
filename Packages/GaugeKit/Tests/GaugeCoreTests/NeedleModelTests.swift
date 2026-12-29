@@ -32,7 +32,25 @@ import Testing
         #expect(points.pivot == CGPoint(x: 320, y: 300))
         #expect(points.tip == CGPoint(x: 400, y: 200))
         #expect(abs(points.confidence - 0.7) < 1e-6)
+        // The scale points' scores are 0, so they are not given.
+        #expect(points.scale == nil)
         #expect(NeedleModel.posePoints([]) == nil)
+    }
+
+    /// Rows 11-25 are the scale's minimum, maximum, 25, 50 and 75%; the result is in value order.
+    @Test func givesTheScalePointsLowestFirst() throws {
+        var scalars = [Float](repeating: 0, count: 26)
+        scalars[4] = 0.9
+        for point in 2..<7 {
+            scalars[5 + 3 * point] = Float(100 * point)
+            scalars[6 + 3 * point] = Float(point)
+            scalars[7 + 3 * point] = 0.9
+        }
+        let scale = try #require(NeedleModel.posePoints(scalars)?.scale)
+        #expect(scale.map(\.x) == [200, 400, 500, 600, 300])
+
+        scalars[7 + 3 * 5] = 0.2
+        #expect(NeedleModel.posePoints(scalars)?.scale == nil)
     }
 
     /// Needs the files made by `scripts/convert_needle_models.sh`.

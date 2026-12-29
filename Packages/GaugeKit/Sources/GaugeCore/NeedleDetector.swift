@@ -8,10 +8,24 @@ public struct NeedleDetection: Codable, Sendable, Hashable {
     public var angle: Double
     /// `0...1`; below 0.5 there is no clear needle.
     public var confidence: Double
+    /// Where a model saw the needle's pivot, which need not be the centre it was given.
+    /// `nil` if the finder does not locate it.
+    public var pivot: NormalizedPoint?
+    /// Where a model saw the needle's tip. `nil` if the finder does not locate it.
+    public var tip: NormalizedPoint?
+    /// Points on the scale arc at 0, 25, 50, 75 and 100% of the scale, lowest value first.
+    /// `nil` if the finder does not locate them or was unsure of any.
+    public var scalePoints: [NormalizedPoint]?
 
-    public init(angle: Double, confidence: Double) {
+    public init(
+        angle: Double, confidence: Double, pivot: NormalizedPoint? = nil,
+        tip: NormalizedPoint? = nil, scalePoints: [NormalizedPoint]? = nil
+    ) {
         self.angle = angle
         self.confidence = confidence
+        self.pivot = pivot
+        self.tip = tip
+        self.scalePoints = scalePoints
     }
 }
 
@@ -209,6 +223,77 @@ public struct NeedleDetector: Sendable {
     }
 }
 
+extension NeedleDetector {
+    /// Between a quarter and two thirds of the radius most dials have neither numbers nor
+    /// ticks, and the coloured flags that mark limits are further out.
+    private static let outerDistances = Array(stride(from: 0.25, through: 0.68, by: 0.01))
+
+    /// Checks another finder's direction against the strongest thin stripe that points from the
+    /// pivot into the scale. Unlike `detect`, the stripe need not start at the hub: some needles,
+    /// such as the thin pointer of a differential pressure gauge whose pivot is hidden, show
+    /// clearly only near the scale. Long straight edges elsewhere on the dial are not looked at.
+    ///
+    /// - Parameters:
+    ///   - center: The needle's pivot.
+    ///   - radius: Dial radius around the pivot, as a fraction of the image width.
+    ///   - sweep: Where the scale is: the angle of its lowest mark and the degrees clockwise to
+    ///     its highest.
+    ///   - margin: Degrees beyond both ends that are searched too, for numbers that were not read.
+    ///   - expected: The direction the other finder gave.
+    /// - Returns: Where the stripe's outer end is seen from the pivot, or `nil` if a stripe far from the expected
+    ///   direction is not clearly better or no stripe stands out.
+    func outerNeedle(
+        in image: GaugeImage, center: NormalizedPoint, radius: Double,
+        sweep: (start: Double, length: Double), margin: Double, unlessNear expected: Double
+    ) -> NeedleDetection? {
+        guard let dial = DialPatch(image, center: center, radius: radius) else { return nil }
+        let runs = stride(from: -margin, through: sweep.length + margin, by: 0.5).map {
+            offset -> (Double, Double) in
+            let found = outerRun(sweep.start + offset, in: dial)
+            return (GaugeAngle.normalized(found.seen), found.run)
+        }
+        func apart(_ a: Double, _ b: Double) -> Double { abs((a - b).remainder(dividingBy: 360)) }
+        guard let best = runs.max(by: { $0.1 < $1.1 }), best.1 > 0.3 else { return nil }
+        // Outside the scale, the other finder is certainly wrong.
+        let atExpected = runs.filter { apart($0.0, expected) <= 3 }.map(\.1).max() ?? 0
+        // Near the expected direction the stripe is more exact than the model's tip.
+        guard apart(best.0, expected) <= 12 || atExpected < 0.7 * best.1 else { return nil }
+
+        let rival = runs.filter { apart($0.0, best.0) > 15 }.map(\.1).max() ?? 0
+        let lengthScore = min(1, max(0, (best.1 - 0.2) / 0.3))
+        let uniqueness = min(1, max(0, (best.1 - rival) / (0.3 * best.1)))
+        return NeedleDetection(angle: best.0, confidence: max(0.1, lengthScore * uniqueness))
+    }
+
+    /// Longest stretch of stripe along a direction, gaps costing as much as the stripe earns,
+    /// as a fraction of `outerDistances`, and the angle at which its outer end is seen from
+    /// the pivot. That angle, not the stripe's own direction, matches the numbers' angles, which
+    /// are seen from the same pivot with the same error.
+    private func outerRun(_ degrees: Double, in dial: DialPatch) -> (run: Double, seen: Double) {
+        let axis = Axis(degrees: degrees)
+        let side = Double(Self.flank) * Self.step
+        var best = (run: 0.0, seen: degrees)
+        // Lines that miss the pivot by a little, since its position is not exact.
+        for offset in -6...6 {
+            let across = Double(offset) * Self.step
+            var (current, longest, end) = (0.0, 0.0, Self.outerDistances[0])
+            for distance in Self.outerDistances {
+                let color = dial.color(at: axis, along: distance, across: across)
+                let left = color - dial.color(at: axis, along: distance, across: across - side)
+                let right = color - dial.color(at: axis, along: distance, across: across + side)
+                let contrast = dot(left, right) > 0
+                    ? min(dot(left, left), dot(right, right)).squareRoot() : 0
+                let support = min(1, max(0, (contrast / dial.noise - 1) / 2))
+                current = max(0, current + Double(2 * support - 1))
+                if current > longest { (longest, end) = (current, distance) }
+            }
+            let run = longest / Double(Self.outerDistances.count)
+            if run > best.run { best = (run, degrees + atan2(across, end) * 180 / .pi) }
+        }
+        return best
+    }
+}
+
 /// Unit vector of a direction, in image axes (y down).
 private struct Axis {
     let x, y: Double
@@ -328,3 +413,4 @@ private struct DialPatch {
         return result
     }
 }
+

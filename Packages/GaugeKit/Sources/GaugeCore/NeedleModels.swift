@@ -41,6 +41,7 @@ public actor NeedleModel: NeedleFinding {
     private let kind: Kind
     private let modelURL: URL
     private var model: MLModel?
+    private var last: (image: CGImage, area: CGRect, output: [Float])?
 
     /// - Parameter modelURL: The compiled model, an `.mlmodelc` folder.
     public init(_ kind: Kind, modelURL: URL) {
@@ -58,6 +59,7 @@ public actor NeedleModel: NeedleFinding {
     /// Frees the model's memory. It is loaded again when needed.
     public func unload() {
         model = nil
+        last = nil
     }
 
     public func findNeedle(
@@ -77,10 +79,17 @@ public actor NeedleModel: NeedleFinding {
             area = CGRect(
                 x: (width - side) / 2, y: (height - side) / 2, width: side, height: side)
         }
-        guard area.width >= 1, area.width.isFinite,
-              let input = Self.input(image, area: area, kind)
-        else { return nil }
-        let output = try predict(input)
+        guard area.width >= 1, area.width.isFinite else { return nil }
+        let output: [Float]
+        if let last, last.image === image, last.area == area {
+            output = last.output
+        } else {
+            guard let input = Self.input(image, area: area, kind) else { return nil }
+            output = try predict(input)
+            // The pose model sees the whole photo whatever centre it is given, and the reader asks
+            // it about the same photo more than once.
+            last = (image, area, output)
+        }
         let points = switch kind {
         case .gaugelens: Self.heatmapPoints(output)
         case .pose: Self.posePoints(output)
@@ -88,9 +97,23 @@ public actor NeedleModel: NeedleFinding {
         guard let points else { return nil }
         let (dx, dy) = (points.tip.x - points.pivot.x, points.tip.y - points.pivot.y)
         guard hypot(dx, dy) > 1e-6 else { return nil }
-        return NeedleDetection(
+        var needle = NeedleDetection(
             angle: GaugeAngle.normalized(atan2(dx, -dy) * 180 / .pi),
             confidence: min(1, max(0, points.confidence)))
+        // Only the pose model sees the whole photo, so only its pivot can correct the centre.
+        guard kind == .pose else { return needle }
+
+        let outputSide = Double(kind.side)
+        func placed(_ point: CGPoint) -> NormalizedPoint {
+            NormalizedPoint(
+                x: (area.minX + point.x / outputSide * area.width) / width,
+                y: (area.minY + point.y / outputSide * area.height) / height)
+        }
+        let pivot = placed(points.pivot)
+        needle.pivot = pivot
+        needle.tip = placed(points.tip)
+        needle.scalePoints = points.scale?.map(placed)
+        return needle
     }
 
     /// Not `async`, so that the model cannot be unloaded halfway.
@@ -154,6 +177,8 @@ public actor NeedleModel: NeedleFinding {
         var pivot: CGPoint
         var tip: CGPoint
         var confidence: Double
+        /// 0, 25, 50, 75 and 100% of the scale; `nil` if the model was unsure of any.
+        var scale: [CGPoint]? = nil
     }
 
     /// Four 64 × 64 maps: pivot, tip, and both ends of the scale, which are not used.
@@ -181,16 +206,24 @@ public actor NeedleModel: NeedleFinding {
             pivot: pivot.point, tip: tip.point, confidence: min(pivot.height, tip.height))
     }
 
-    /// For each candidate: box (4), its score, then x, y and score of seven points, of which the
-    /// first is the pivot and the second the tip. All candidates' values of one kind come first.
+    /// For each candidate: box (4), its score, then x, y and score of seven points: the pivot,
+    /// the tip, the scale's minimum and maximum, and the scale at 25, 50 and 75%, as the model card
+    /// lists them. All candidates' values of one kind come first.
     static func posePoints(_ scalars: [Float]) -> Points? {
         let rows = 26
         let count = scalars.count / rows
         guard count > 0, scalars.count == rows * count else { return nil }
         let best = (0..<count).max { scalars[4 * count + $0] < scalars[4 * count + $1] }!
         func value(_ row: Int) -> Double { Double(scalars[row * count + best]) }
+        func point(_ index: Int) -> CGPoint { CGPoint(x: value(5 + 3 * index), y: value(6 + 3 * index)) }
+        // Minimum, 25%, 50%, 75%, maximum.
+        let order = [2, 4, 5, 6, 3]
+        let isSure = order.allSatisfy { value(7 + 3 * $0) >= minimumScalePoint }
         return Points(
-            pivot: CGPoint(x: value(5), y: value(6)), tip: CGPoint(x: value(8), y: value(9)),
-            confidence: min(value(4), value(7), value(10)))
+            pivot: point(0), tip: point(1), confidence: min(value(4), value(7), value(10)),
+            scale: isSure ? order.map(point) : nil)
     }
+
+    /// Lowest score of a scale point that is used.
+    static let minimumScalePoint = 0.5
 }
