@@ -55,6 +55,13 @@ cd scripts/sevenseg
     --check-images ../../TrainingData/sevenseg/val/images --check-count 50
 ```
 
+- **`--lcd-thin`** (default 0.35): share of Mitutoyo-style indicator LCDs (thin italic segments with
+  clear gaps, yellowish/greenish-grey panel in a dark round or rounded case, thin long minus, small
+  low decimal point, unlabelled unit text or mark on the right, 30 % blur, 30 % moire). The choice
+  and the image use their own random streams, so `--lcd-thin 0` gives byte-identical output to the
+  generator before this style existed; the 20k/2k sets above were made that way (their meta.json has
+  no `lcd_thin` key, which counts as 0). Check: `generate.py --split lcd_thin_preview --count 20
+  --seed 5 --lcd-thin 1`, then `preview.py`.
 - **Seed 7**: it fixes the batch order and augmentation per epoch. MPS is not bit-for-bit
   deterministic, so a rerun gives close numbers, not identical weights.
 - AdamW, lr 2e-3 (1 warm-up epoch, then cosine to 0), weight decay 1e-4, batch 64, 36 epochs.
