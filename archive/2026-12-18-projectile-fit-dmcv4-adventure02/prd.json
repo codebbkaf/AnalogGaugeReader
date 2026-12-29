@@ -1,0 +1,432 @@
+{
+  "project": "AnalogGaugeReader",
+  "branchName": "ralph/analog-gauge-reader",
+  "description": "指針式儀表讀取 App：以 bundle 內的 MLX 模型 (mlx-community/Qwen3-VL-2B-Instruct-4bit) 讀取刻度，以影像幾何計算指針角度，完全在手機端換算讀值。每次開始前先閱讀 tasks/prd-analog-gauge-reader.md 的第 3、4、8 節（名詞、驗證指令、技術限制）。所有 Xcode 指令先執行 export DEVELOPER_DIR=/Applications/Xcode_27_1.app/Contents/Developer。Typecheck 指 AnalogGaugeReader scheme 的 iOS Simulator 建置成功。MLX 不能在模擬器執行；推論以 macOS 測試驗證，UI 以模擬器截圖驗證（取代 dev-browser）。",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "模型下載腳本",
+      "description": "身為開發者，我要用一個指令取得固定版本的模型，讓每次建置都使用相同權重。",
+      "acceptanceCriteria": [
+        "`scripts/download_model.sh` 將 `mlx-community/Qwen3-VL-2B-Instruct-4bit` 下載到 `ModelAssets/Qwen3-VL-2B-Instruct-4bit/`",
+        "固定使用 revision `9c4f5209e57b31f4b9dfba735de3fb983739c9cc`，不使用 `main`",
+        "下載推論需要的 JSON、`merges.txt`、`chat_template.jinja`、`model.safetensors`，並附上 `README.md`",
+        "`model.safetensors` 的 SHA-256 為 `4750d95a2162829e127a94e83ac350d498d02070aab216c4687da48804a06ffb`；不符時以非零狀態結束",
+        "已有完整且正確的檔案時，再次執行不會重新下載",
+        "`ModelAssets/` 已加入 `.gitignore`，`git status` 不顯示權重檔",
+        "執行腳本成功，且檢查碼通過",
+        "Typecheck passes"
+      ],
+      "priority": 1,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-002",
+      "title": "建立 GaugeKit 本地套件",
+      "description": "身為開發者，我要把核心邏輯放在獨立套件，這樣不啟動 App 也能測試。",
+      "acceptanceCriteria": [
+        "`Packages/GaugeKit` 支援 iOS 17 與 macOS 14 以上，包含 target `GaugeCore` 與測試 target `GaugeCoreTests`",
+        "`GaugeCore` 不依賴 MLX、SwiftUI 或 UIKit",
+        "App target 已連結 `GaugeCore`",
+        "至少一個測試，且套件測試通過",
+        "App 建置成功",
+        "Typecheck passes"
+      ],
+      "priority": 2,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-003",
+      "title": "資料型別與刻度換算",
+      "description": "身為使用者，我要 App 依錶盤刻度把指針角度換算成數值。",
+      "acceptanceCriteria": [
+        "`GaugeCore` 定義 `ScaleMark`、`GaugeCalibration`、`GaugeReading`，皆為 `Codable` 與 `Sendable`",
+        "以相鄰刻度點之間的分段線性內插換算，因此支援不等距刻度",
+        "以刻度點之間最大的角度空隙作為錶盤缺口，正確處理跨越 0° 的刻度",
+        "指針位於缺口時回傳最接近的端點值，並標記 `isOutOfRange`",
+        "少於兩個刻度點、角度重複，或數值沿順時針方向非單調時，回傳具體錯誤",
+        "測試涵蓋：0–10 bar、−1–5 bar、跨越 0°、不等距刻度、逆時針遞增刻度、超出量程",
+        "套件測試通過",
+        "Typecheck passes"
+      ],
+      "priority": 3,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-004",
+      "title": "合成儀表圖產生器",
+      "description": "身為開發者，我要有已知正確答案的儀表圖，才能客觀衡量準確率。",
+      "acceptanceCriteria": [
+        "測試支援 target `GaugeFixtures` 以 CoreGraphics 產生儀表圖，並回傳圓心、半徑、指針角度、刻度點、單位與正確讀值",
+        "可調整量程、掃掠角度、指針顏色與粗細、指針尾端、深色或淺色錶盤、雜訊、亮度與模糊",
+        "以固定 seed 產生相同參數與相同像素",
+        "提供至少 60 張變化組合的標準測試集",
+        "`GaugeFixtures` 不連結到 App target",
+        "輸出一張範例 PNG 並目視確認刻度、數字與指針角度正確",
+        "套件測試通過",
+        "Typecheck passes"
+      ],
+      "priority": 4,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-005",
+      "title": "指針角度偵測",
+      "description": "身為使用者，我要 App 精確找出指針方向，因為它決定讀值準確度。",
+      "acceptanceCriteria": [
+        "`GaugeCore` 提供 `NeedleDetector`，輸入影像、圓心與半徑，輸出角度與 `0...1` 的信心值",
+        "沿圓心取樣的徑向特徵偵測指針，不以特定顏色為前提",
+        "能區分指針尖端與反方向的尾端",
+        "找不到明確指針時回傳 `nil` 或低於 0.5 的信心值，並以無指針的錶盤測試",
+        "給定正確圓心與半徑時，標準測試集至少 95% 的圖片誤差 ≤ 2°",
+        "圓心偏移半徑的 3% 時也有測試，並在測試輸出印出誤差統計",
+        "套件測試通過",
+        "Typecheck passes"
+      ],
+      "priority": 5,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-006",
+      "title": "加入 MLX 相依套件",
+      "description": "身為開發者，我要把 MLX 隔離在單一模組，避免影響核心邏輯。",
+      "acceptanceCriteria": [
+        "GaugeKit 新增 target `GaugeMLX`，相依於 `GaugeCore` 與 `mlx-swift-lm` 3.33.x 的 `MLXVLM`、`MLXLMCommon`，以及所需的 tokenizer 套件",
+        "`Package.resolved` 已提交",
+        "App target 已連結 `GaugeMLX`",
+        "`xcrun metal --version` 可執行；若缺少 Metal Toolchain，先執行 `xcodebuild -downloadComponent MetalToolchain`",
+        "套件測試通過",
+        "App 建置成功",
+        "Typecheck passes"
+      ],
+      "priority": 6,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-007",
+      "title": "將模型放入 App bundle",
+      "description": "身為使用者，我要安裝後就能使用，不必再下載模型。",
+      "acceptanceCriteria": [
+        "`ModelAssets/Qwen3-VL-2B-Instruct-4bit` 以 folder reference 加入 Copy Bundle Resources，保留資料夾結構",
+        "建置出的 `.app` 內有 `Qwen3-VL-2B-Instruct-4bit/model.safetensors` 與 `config.json`",
+        "缺少模型時，建置失敗並提示執行 `scripts/download_model.sh`",
+        "App target 加入 `com.apple.developer.kernel.increased-memory-limit` entitlement",
+        "建置出的 `.app` 小於 4 GB，並把實際大小寫入 `progress.txt`",
+        "App 建置成功",
+        "Typecheck passes"
+      ],
+      "priority": 7,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-008",
+      "title": "從本機載入模型並推論",
+      "description": "身為使用者，我要模型完全在手機端執行。",
+      "acceptanceCriteria": [
+        "`GaugeMLX` 提供 actor `VisionModelService`，從傳入的本機目錄 URL 載入模型，不使用 Hub 下載器",
+        "支援影像加文字提示、最大 token 數與取消，溫度為 0",
+        "設定 `MLX.Memory.cacheLimit`，並提供 `unload()` 釋放模型",
+        "推論前將影像長邊縮到可設定上限，預設 1024 px",
+        "目錄不存在或檔案缺漏時回傳具體錯誤",
+        "macOS 整合測試以真實模型對一張合成儀表圖產生非空回應；缺少模型時測試須明確標示為 skipped",
+        "套件測試通過，且 `progress.txt` 記錄整合測試確實執行，並非 skipped",
+        "Typecheck passes"
+      ],
+      "priority": 8,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-009",
+      "title": "模型輸出解析",
+      "description": "身為使用者，我要模型的回應轉成可靠的結構化資料，格式錯誤時也不會當機。",
+      "acceptanceCriteria": [
+        "`GaugeCore` 定義 `DialObservation`：錶盤外框、單位、最小值、最大值，以及刻度標籤（數值與位置）",
+        "解析器接受純 JSON、Markdown code fence 包住的 JSON，以及前後帶有文字的 JSON",
+        "模型座標（Qwen3-VL 為 0–1000 相對座標）轉成正規化座標",
+        "剔除超出影像範圍、數值非有限值與重複的標籤",
+        "單位正規化至少涵蓋 bar、MPa、kPa、psi、kgf/cm²、°C、°F、V、A、%；無法辨識時保留原文",
+        "JSON 截斷或完全無效時回傳具體錯誤",
+        "套件測試通過",
+        "Typecheck passes"
+      ],
+      "priority": 9,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-010",
+      "title": "MLX 錶盤讀取器",
+      "description": "身為使用者，我要 App 自動讀出刻度數字、單位與量程。",
+      "acceptanceCriteria": [
+        "`GaugeCore` 定義 protocol `DialReading`；`GaugeMLX` 的 `MLXDialReader` 以 `VisionModelService` 實作",
+        "提示詞要求只輸出 `DialObservation` 對應的 JSON，且不要求模型回答指針讀值",
+        "解析失敗時最多重試一次，之後回傳錯誤",
+        "macOS 整合測試以真實模型執行至少 10 張合成圖，並印出：JSON 成功率、單位正確率、量程正確率、刻度標籤角度誤差中位數",
+        "將上述實測數字寫入 `progress.txt`，不因數字不佳而修改測試集",
+        "套件測試通過",
+        "Typecheck passes"
+      ],
+      "priority": 10,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-011",
+      "title": "讀值流程與信心程度",
+      "description": "身為使用者，我要得到一個讀值，並知道它是否可信。",
+      "acceptanceCriteria": [
+        "`GaugeReadingPipeline` 依序執行：讀取錶盤、建立校正、偵測指針、換算數值",
+        "圓心與半徑由錶盤外框推得；刻度點角度由標籤位置推得",
+        "以單調性與角度一致性剔除離群刻度標籤",
+        "信心分為高、中、低三級，依指針信心、有效刻度點數與刻度一致性決定，門檻集中定義在一處",
+        "有效刻度點不足時回傳「需要人工校正」，並附上已取得的部分資料，不捏造讀值",
+        "可接受既有校正並略過模型呼叫",
+        "以假的 `DialReading` 測試成功、部分資料、錯誤與取消",
+        "套件測試通過",
+        "Typecheck passes"
+      ],
+      "priority": 11,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-012",
+      "title": "首頁與相簿選圖",
+      "description": "身為使用者，我要從相簿選一張儀表照片。",
+      "acceptanceCriteria": [
+        "首頁有「拍照」與「從相簿選取」兩個按鈕；「拍照」在 US-013 完成前為停用",
+        "使用 `PhotosPicker`，不要求整個相簿的權限",
+        "選取後顯示預覽與「開始分析」、「重新選擇」",
+        "依 EXIF 方向顯示，並在分析前轉正像素",
+        "圖片載入失敗時顯示繁體中文錯誤訊息",
+        "App 建置成功",
+        "在 iOS 模擬器以截圖驗證",
+        "Typecheck passes"
+      ],
+      "priority": 12,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-013",
+      "title": "相機拍照",
+      "description": "身為使用者，我要直接拍下眼前的儀表。",
+      "acceptanceCriteria": [
+        "以 AVFoundation 顯示預覽，並疊加圓形對準框與「請正對錶盤」提示",
+        "拍照後進入與相簿相同的預覽畫面",
+        "設定繁體中文的 `NSCameraUsageDescription`",
+        "權限被拒時說明原因，並提供前往「設定」的按鈕",
+        "沒有相機時（例如模擬器），停用「拍照」並顯示原因，不會當機",
+        "App 建置成功",
+        "在 iOS 模擬器以截圖驗證無相機狀態",
+        "Typecheck passes"
+      ],
+      "priority": 13,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-014",
+      "title": "分析狀態與模擬器替身",
+      "description": "身為使用者，我要知道分析進行到哪一步，也能隨時取消。",
+      "acceptanceCriteria": [
+        "依序顯示「載入模型」、「讀取刻度」、「計算指針」，並有「取消」按鈕",
+        "取消後回到預覽，且不會顯示遲到的結果",
+        "同一時間只執行一個分析；推論不在 main actor 上執行",
+        "實機使用 `MLXDialReader`；模擬器因 MLX 不支援而使用 `StubDialReader`，畫面須標示「模擬器示範資料」",
+        "失敗時顯示原因、「重試」與「手動校正」",
+        "App 建置成功",
+        "在 iOS 模擬器以截圖驗證",
+        "Typecheck passes"
+      ],
+      "priority": 14,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-015",
+      "title": "結果畫面",
+      "description": "身為使用者，我要看到讀值，並能目視確認 App 的判斷。",
+      "acceptanceCriteria": [
+        "顯示數值、單位、量程與信心等級",
+        "在照片上疊加圓心、指針線與刻度點，縮放與旋轉螢幕後仍對齊",
+        "小數位數依刻度間距決定，不顯示虛假的精確度",
+        "低信心時顯示「請確認指針與刻度位置」，超出量程時另有提示",
+        "信心等級不只以顏色表達；數值具有 VoiceOver 標籤",
+        "App 建置成功",
+        "在 iOS 模擬器以截圖驗證",
+        "Typecheck passes"
+      ],
+      "priority": 15,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-016",
+      "title": "拖曳修正指針與圓心",
+      "description": "身為使用者，我要拖曳標記來修正自動判斷的錯誤。",
+      "acceptanceCriteria": [
+        "「修正」模式可拖曳指針尖端與圓心，觸控範圍至少 44×44 pt",
+        "拖曳時即時更新讀值，不重新呼叫模型",
+        "提供「還原自動結果」",
+        "修正後的結果標示為「已手動修正」",
+        "座標轉換與重新計算有單元測試",
+        "App 建置成功",
+        "在 iOS 模擬器以截圖驗證",
+        "Typecheck passes"
+      ],
+      "priority": 16,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-017",
+      "title": "編輯刻度點與單位",
+      "description": "身為使用者，我要在模型讀錯刻度時自行校正。",
+      "acceptanceCriteria": [
+        "可新增、拖曳、刪除刻度點，並輸入其數值",
+        "可從常用清單選擇單位，或自行輸入",
+        "自動分析完全失敗時，也能從空白校正開始完成讀值",
+        "校正無效時顯示具體原因，且不顯示讀值",
+        "數字輸入支援負數、小數與目前地區的小數點",
+        "App 建置成功",
+        "在 iOS 模擬器以截圖驗證",
+        "Typecheck passes"
+      ],
+      "priority": 17,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-018",
+      "title": "歷史紀錄儲存",
+      "description": "身為使用者，我要保留過去的讀值。",
+      "acceptanceCriteria": [
+        "以 SwiftData 儲存數值、單位、時間、信心、是否手動修正與校正資料",
+        "照片以檔案儲存在 Application Support，資料庫只存相對檔名",
+        "按下「儲存」才建立紀錄，重複點按不會產生重複紀錄",
+        "刪除紀錄時一併刪除照片檔",
+        "儲存失敗時顯示錯誤，且不留下孤立檔案",
+        "以 in-memory 資料庫與暫存目錄測試新增與刪除",
+        "App 建置成功且測試通過",
+        "Typecheck passes"
+      ],
+      "priority": 18,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-019",
+      "title": "歷史紀錄畫面",
+      "description": "身為使用者，我要瀏覽與刪除過去的讀值。",
+      "acceptanceCriteria": [
+        "清單由新到舊，顯示縮圖、數值、單位與時間",
+        "點選後顯示照片、標記與完整資訊",
+        "可滑動刪除，刪除前先確認",
+        "沒有紀錄時顯示空狀態",
+        "重新啟動 App 後紀錄仍存在",
+        "App 建置成功",
+        "在 iOS 模擬器以截圖驗證",
+        "Typecheck passes"
+      ],
+      "priority": 19,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-020",
+      "title": "建立與管理儀表設定檔",
+      "description": "身為使用者，我要儲存同一支儀表的校正，供下次使用。",
+      "acceptanceCriteria": [
+        "結果畫面可將目前校正存成具名設定檔；名稱不可空白",
+        "設定檔保存單位，以及刻度點的數值與角度，不保存指針角度",
+        "可檢視、重新命名與刪除設定檔，刪除前先確認",
+        "刪除設定檔不影響既有歷史紀錄",
+        "以 in-memory 資料庫測試新增、重新命名與刪除",
+        "App 建置成功",
+        "在 iOS 模擬器以截圖驗證",
+        "Typecheck passes"
+      ],
+      "priority": 20,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-021",
+      "title": "以設定檔讀值",
+      "description": "身為使用者，我要套用設定檔，讓重複讀表更快、更穩定。",
+      "acceptanceCriteria": [
+        "分析前可選擇「自動辨識」或某個設定檔",
+        "使用設定檔時，使用者以圓形框對齊錶盤，提供圓心與半徑",
+        "使用設定檔時不載入也不呼叫 MLX 模型",
+        "可調整旋轉偏移，以修正拍攝時的傾斜",
+        "歷史紀錄保存所用設定檔的名稱快照",
+        "測試確認相同圖片與校正得到相同讀值，且 `DialReading` 未被呼叫",
+        "App 建置成功",
+        "在 iOS 模擬器以截圖驗證",
+        "Typecheck passes"
+      ],
+      "priority": 21,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-022",
+      "title": "記憶體與生命週期",
+      "description": "身為使用者，我不希望 App 因大型模型而被系統關閉。",
+      "acceptanceCriteria": [
+        "首次分析時才載入模型；之後的分析重複使用",
+        "收到記憶體警告或進入背景時，取消推論並卸載模型",
+        "返回前景後可重新分析，不需重啟 App",
+        "載入前以 `os_proc_available_memory()` 檢查可用記憶體；不足時顯示說明，並提供手動校正",
+        "以假的模型服務測試載入、重複使用、卸載與重新載入",
+        "App 建置成功且測試通過",
+        "Typecheck passes"
+      ],
+      "priority": 22,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-023",
+      "title": "端到端準確率報告",
+      "description": "身為專案負責人，我要知道真實準確率，才能判斷是否需要更換或微調模型。",
+      "acceptanceCriteria": [
+        "`scripts/run_evaluation.sh` 在 macOS 上以真實模型執行標準合成測試集",
+        "若 `EvaluationPhotos/` 有真實照片與標註，也一併評估並分開統計；資料夾不存在時不視為失敗",
+        "產生 `docs/evaluation.md`，列出樣本數、失敗數、誤差 ≤ 2% 與 ≤ 5% 量程的比例、指針角度誤差與每張耗時",
+        "報告註明測試機型；Mac 耗時不得當成 iPhone 效能",
+        "報告列出未達標項目與至少 3 個最差案例，不得為了達標而移除案例",
+        "腳本執行成功，且報告數字來自該次執行",
+        "Typecheck passes"
+      ],
+      "priority": 23,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-024",
+      "title": "實機驗收",
+      "description": "身為使用者，我要確認 App 在真正的 iPhone 上可用。此故事需要已連線的 iPhone 與人工操作。",
+      "acceptanceCriteria": [
+        "在執行 iOS 27 以上的實體 iPhone 安裝並啟動",
+        "開啟飛航模式，以拍照和相簿各完成至少一次真實模型分析",
+        "連續分析 10 張，沒有當機或被系統終止",
+        "在 `docs/evaluation.md` 記錄機型、首次載入時間、每次分析時間與記憶體峰值",
+        "沒有可用裝置時，保持未通過並記錄原因；不得以模擬器結果代替",
+        "Typecheck passes"
+      ],
+      "priority": 24,
+      "passes": false,
+      "notes": ""
+    }
+  ]
+}

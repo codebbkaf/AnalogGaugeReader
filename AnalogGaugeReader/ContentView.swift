@@ -11,6 +11,9 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var photo: GaugePhoto?
+    @State private var sevenSegmentPhoto: GaugePhoto?
+    /// What the next picked or taken photo is for.
+    @State private var purpose = Purpose.gauge
     /// Kept for the life of the app, so that a new run waits until the old one has stopped.
     @State private var comparison = MethodComparisonModel()
     @State private var isPickerPresented = false
@@ -25,18 +28,26 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             HomeView(
-                isCameraAvailable: isCameraAvailable, takePhoto: openCamera,
-                choosePhoto: { isPickerPresented = true }
+                isCameraAvailable: isCameraAvailable,
+                takePhoto: { purpose = .gauge; openCamera() },
+                choosePhoto: { purpose = .gauge; isPickerPresented = true },
+                takeSevenSegmentPhoto: { purpose = .sevenSegment; openCamera() },
+                chooseSevenSegmentPhoto: { purpose = .sevenSegment; isPickerPresented = true }
             )
             .navigationDestination(item: $photo) { photo in
                 PhotoPreviewView(photo: photo, comparison: comparison) {
                     if isPhotoFromCamera { openCamera() } else { isPickerPresented = true }
                 }
             }
+            .navigationDestination(item: $sevenSegmentPhoto) { photo in
+                SevenSegmentResultView(photo: photo) {
+                    if isPhotoFromCamera { openCamera() } else { isPickerPresented = true }
+                }
+            }
         }
         .fullScreenCover(isPresented: $isCameraPresented) {
             CameraView { captured in
-                photo = captured
+                show(captured)
                 isPhotoFromCamera = true
                 isCameraPresented = false
             }
@@ -53,9 +64,9 @@ struct ContentView: View {
             isPresented: $isPickerPresented, selection: $pickedItem, matching: .images,
             preferredItemEncoding: .current)
         .task(id: pickedItem) { await loadPickedItem() }
-        .onChange(of: photo) {
+        .onChange(of: photo == nil && sevenSegmentPhoto == nil) { _, isHome in
             // Going back to the home screen also abandons a photo that is still loading.
-            if photo == nil { pickedItem = nil }
+            if isHome { pickedItem = nil }
         }
         .alert(
             "無法載入照片",
@@ -66,6 +77,15 @@ struct ContentView: View {
             Button("好") {}
         } message: { error in
             Text(error.localizedDescription)
+        }
+    }
+
+    private enum Purpose { case gauge, sevenSegment }
+
+    private func show(_ loaded: GaugePhoto) {
+        switch purpose {
+        case .gauge: photo = loaded
+        case .sevenSegment: sevenSegmentPhoto = loaded
         }
     }
 
@@ -87,7 +107,7 @@ struct ContentView: View {
         guard !Task.isCancelled else { return }
         switch result {
         case .success(let loaded):
-            photo = loaded
+            show(loaded)
             isPhotoFromCamera = false
         case .failure(let error): loadingError = error as? PhotoLoadingError ?? .unavailable
         }

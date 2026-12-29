@@ -4,6 +4,8 @@ struct HomeView: View {
     let isCameraAvailable: Bool
     let takePhoto: () -> Void
     let choosePhoto: () -> Void
+    let takeSevenSegmentPhoto: () -> Void
+    let chooseSevenSegmentPhoto: () -> Void
 
     var body: some View {
         ScrollView {
@@ -37,6 +39,45 @@ struct HomeView: View {
                     .buttonStyle(.borderedProminent)
                 }
                 .controlSize(.large)
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("七段顯示器", systemImage: "textformat.123").font(.headline)
+                    Text("讀取電子溫度計、電表等七段顯示器上的數字，包含小數點與負號。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        Button(action: takeSevenSegmentPhoto) {
+                            Label("拍照", systemImage: "camera").frame(maxWidth: .infinity)
+                        }
+                        .disabled(!isCameraAvailable)
+                        .accessibilityLabel("七段顯示器：拍照")
+                        Button(action: chooseSevenSegmentPhoto) {
+                            Label("從相簿選取", systemImage: "photo.on.rectangle")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .accessibilityLabel("七段顯示器：從相簿選取")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                }
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("今日任務模擬（MCP 展示）", systemImage: "checklist").font(.headline)
+                    Text("內建語言模型只透過 App 內的 MCP 工具，自動讀取照片、填寫並送出今日任務單。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    NavigationLink {
+                        TaskSimulationView()
+                    } label: {
+                        Label("開啟今日任務模擬", systemImage: "play.rectangle").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                }
             }
             .frame(maxWidth: 480)
             .padding()
@@ -47,5 +88,7 @@ struct HomeView: View {
 }
 
 #Preview {
-    NavigationStack { HomeView(isCameraAvailable: true, takePhoto: {}, choosePhoto: {}) }
+    NavigationStack { HomeView(
+            isCameraAvailable: true, takePhoto: {}, choosePhoto: {}, takeSevenSegmentPhoto: {},
+            chooseSevenSegmentPhoto: {}) }
 }

@@ -1,0 +1,7 @@
+# Python 3.12 (python3.12 -m venv scripts/sevenseg/.venv); see scripts/sevenseg/setup.sh.
+numpy==2.2.6
+opencv-python-headless==5.1.0.95
+# training and Core ML export (US-003); torch stays at 2.7 for coremltools 9
+torch==2.7.0
+coremltools==9.0
+pillow==12.0.0

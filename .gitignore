@@ -1,5 +1,12 @@
 .DS_Store
 .last-branch
-ModelAssets/
+# Downloaded model weights; the self-trained seven-segment model (US-003) is the exception and is
+# committed, because no script can download it.
+ModelAssets/*
+!ModelAssets/SevenSegment/
 __pycache__/
 .swiftpm/
+
+# Seven-segment training data (US-002) and its Python environment
+TrainingData/
+scripts/sevenseg/.venv/

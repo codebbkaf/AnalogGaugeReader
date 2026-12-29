@@ -9,6 +9,7 @@ struct ComparisonView: View {
     let model: MethodComparisonModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var wasInterrupted = false
 
     var body: some View {
         // Side by side on a phone in landscape, to leave room for the results.
@@ -23,6 +24,7 @@ struct ComparisonView: View {
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: 240)
                 VStack(spacing: 12) {
+                    if wasInterrupted { InterruptedNote() }
                     ForEach(methods) { method in
                         MethodResultView(method: method, state: model.states[method.id] ?? .waiting)
                     }
@@ -59,6 +61,9 @@ struct ComparisonView: View {
         .navigationBarBackButtonHidden(model.isRunning)
         .onAppear(perform: start)
         .onDisappear { model.cancel() }
+        .runsModelsInForegroundOnly(isRunning: model.isRunning, wasInterrupted: $wasInterrupted) {
+            model.cancel()
+        }
     }
 
     private func start() {

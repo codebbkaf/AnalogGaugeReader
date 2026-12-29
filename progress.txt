@@ -1,5 +1,5 @@
 ## Codebase Patterns
-- The spec is root `CLAUDE.md` + `prd.json` + `tasks/prd-analog-gauge-reader.md`.
+- The spec is root `CLAUDE.md` + `prd.json` + `tasks/prd-sevenseg-mcp-agent.md` (previous feature: `tasks/prd-analog-gauge-reader.md`, run archived in `archive/2026-12-27-analog-gauge-reader/`).
 - Typecheck: `export DEVELOPER_DIR=/Applications/Xcode_27_1.app/Contents/Developer; xcodebuild build -project AnalogGaugeReader.xcodeproj -scheme AnalogGaugeReader -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/agr-dd`
 - Package tests: `cd Packages/GaugeKit && xcodebuild test -scheme GaugeKit-Package -destination 'platform=macOS' -skipMacroValidation -derivedDataPath /tmp/gk-dd`. The scheme is `GaugeKit-Package` since US-006 (it was `GaugeKit` before). Only `** TEST SUCCEEDED **` reaches the log; for per-test results and skips use `xcrun xcresulttool get test-results summary --path <newest /tmp/gk-dd/Logs/Test/*.xcresult>` (or `tests`).
 - MLX code goes only in `Packages/GaugeKit/Sources/GaugeMLX`. Pass `LocalTokenizerLoader()` wherever mlx-swift-lm wants a `TokenizerLoader`; do not add the `MLXHuggingFace` macros or a Hub downloader.
@@ -29,248 +29,231 @@
 - A new bundled model folder needs: PBXBuildFile, PBXFileReference, main group, Resources phase, and its files in the inputPaths of "Check Model Files".
 - Compare all methods on `reference/`: run `comparesMethodsOnReferencePhotos()` with `TEST_RUNNER_GAUGE_COMPARISON=1`.
 - Model weights live in git-ignored `ModelAssets/`; get them with `scripts/download_model.sh` (already present on this machine).
+- Task photos: `AnalogGaugeReader/SimulationImages/` + `catalog.json`, decoded by `SimulationCatalog` (`GaugeCore`). In the app: `Bundle.main.url(forResource: "SimulationImages", withExtension: nil)` (folder reference). Every file added to that folder must ALSO be listed as `SimulationImages/<file>,` in the `membershipExceptions` of the synchronized-group exception set in project.pbxproj, otherwise Xcode copies it a second time to the bundle root (`everyFileIsExcludedFromTheSynchronizedGroup()` checks this). Listing just the folder name does not work.
+- Wikimedia Commons downloads: the API and the standard thumbnail widths (330, 960, 1280 px) are fast with curl; ORIGINAL files and non-standard thumbnail widths get HTTP 429 and stall for minutes. Python urllib downloads were throttled too, curl was not.
+- Old dial photos: the pointer is the long thin end; the short wide spade/disc is the counterweight. Many Commons gauge photos are at rest (reading 0).
+- Seven-segment data: `scripts/sevenseg/setup.sh` makes the git-ignored `scripts/sevenseg/.venv` (Python 3.12, pinned `requirements.txt`; add torch/coremltools pins there, torch 2.7 + coremltools 9 + numpy 2.2.6 as in convert_needle_models.sh). `generate.py --split train --count 20000 --seed 1` / `--split val --count 2000 --seed 2` writes git-ignored `TrainingData/sevenseg/<split>/{images,labels}` (320x320 JPEG, YOLO labels; classes 0-9, '.'=10, '-'=11). Letterbox bars use grey 114 (`LETTERBOX_GREY`); the Swift reader should pad with the same. Check labels by eye with `preview.py <split dir> <out dir> 20`.
+- Seven-segment model: `ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage` is COMMITTED (`.gitignore` exception `!ModelAssets/SevenSegment/`); it is in the Resources phase as a file reference, and Xcode compiles it to `SevenSegmentDetector.mlmodelc` at the bundle ROOT (`Bundle.main.url(forResource: "SevenSegmentDetector", withExtension: "mlmodelc")`). Interface, decoding rules (threshold 0.3, digit-only suppression, letterbox grey 114, centre = (cell + offset) * 4) and retrain/export commands: `scripts/sevenseg/README.md`; the Python reference decoder is `model.decode`. Training runs in resumable pieces: `train.py ... --max-minutes 7.5` (about 100 s per epoch).
+- Seven-segment decoding: `SevenSegmentDecoder().decode([SevenSegmentCharacter])` (`GaugeCore`) -> `SevenSegmentReading`. Boxes are image pixels, origin TOP-left; `SevenSegmentCharacter(classIndex:box:confidence:)` takes the model's class index. It also does the digit-overlap suppression, so the reader (US-005) may pass the raw thresholded peaks. `text` joins lines with "\n"; `value` is the main line's (tallest digits).
+- Seven-segment reading of a whole photo: `SevenSegmentReader(detector: SevenSegmentDetector(modelURL: <SevenSegmentDetector.mlmodelc>)).read(cgImage)` or `.read(photo: Data)` (`GaugeCore`) -> `SevenSegmentReading` (boxes in photo pixels; one display row cluster). Accuracy/speed: `TEST_RUNNER_SEVENSEG_MEASURE=1` runs `SevenSegmentMeasurementTests` (`TEST_RUNNER_SEVENSEG_REPORT=/tmp/x.txt` saves the report). Tests compile the committed mlpackage with `MLModel.compileModel(at:)`. Never use `MLShapedArray(converting:)` on model outputs in a hot path: it took 7 ms per 1x12x80x80 Float16 array vs 2 ms for the prediction; use `SevenSegmentDetector.floats(_:)`.
+- Seven-segment screen: `SevenSegmentModel` (app, @Observable, keeps one `SevenSegmentDetector`, `release()` unloads) + `SevenSegmentResultView`; model info strings in `SevenSegmentModelInfo`. Start a read with `.task(id: photo.id)`, NOT `onAppear`: 重新選擇 replaces the `navigationDestination(item:)` value inside the SAME view, so `onAppear`/@State would keep the old result.
+- Simulator photo library: `simctl addmedia` of files under ~/Documents fails with PHPhotosErrorDomain 3302; copy them to /tmp first (e.g. `sips -s format png ... --out /tmp/x.png`). In the photo picker, the grid cells are `app.images.matching(identifier: "PXGGridLayout-Info")`, newest first; the simulator also has stock photos.
+- Memory figure for model info: `measuresMemory()` in `SevenSegmentMeasurementTests` (opt-in, run alone with `-only-testing:`, Release) prints the process's `phys_footprint` and peak via `task_info(TASK_VM_INFO)`.
+- Chart/table reading: `ChartTableReader().read(photo:)` / `read(_ cgImage)` (`GaugeCore`, `@available(iOS 26, macOS 26)` because of `RecognizeDocumentsRequest`) -> `ChartTableReading` (table, pairs [label, value, valueText], texts [text, box]). All geometry is in `ChartLayout.analyse(words:table:)` (pure, testable with hand-made `ChartText` boxes); its doc comment lists the rules in order. Accuracy: `readsTaskCharts()` in `ChartTableReaderTests` (always runs, ~6 s; `TEST_RUNNER_GAUGE_CHART_REPORT=/tmp/x.txt` saves every pair). The first Vision run in a fresh process can take ~30 s (model preparation).
+- MCP server: `GaugeMCPServer(images: GaugeImageLibrary(catalogFolder:), recognizers: CoreMLGaugeRecognizers(needleModelFolder:sevenSegmentModel:))` (target `GaugeMCP`, SDK `modelcontextprotocol/swift-sdk` pinned exact 1.0.0). `connect()` returns an SDK `Client` over `InMemoryTransport.makePair()` (no port); `stop()` ends the sessions. Add a tool = new case in `GaugeToolName` (definition in `.tool`) + a branch in `GaugeMCPServer.call(_:_:)`. Tool failures return `.error(...)` (isError) with a zh+en message; only unknown tool names throw. Results are JSON text + the same `structuredContent`. User photos: `images.addUserPhoto(data)` -> `user-N`. Tests: `Tests/GaugeMCPTests` with a fake `GaugeRecognizing` for fast cases. GaugeKit platforms are iOS 18 / macOS 15 since US-008 (SDK minimum).
+- 今日任務: `TaskListService(catalog:seed:delay:now:)` (`GaugeCore`, actor) is the simulated API: `get()`/`fetchTodayTasks()` give the JSON list (no answers), `fetchSheet()` gives a `TaskSheet` (list + `TaskAnswerKey`s + filled answers, server side only). Format checks and scoring are `TaskScorer.normalize/isCorrect`. Full scale: gauge `answers.scaleMax - scaleMin` (catalog), seven-segment next power of ten above |value|, chart largest item. `GaugeMCPServer(images:recognizers:tasks:)` keeps the current sheet in `taskSheet` (read it for scoring in the app), `resetTasks()` starts over. Tests use `delay: 0...0`; never assert a wall-clock UPPER bound in package tests (a sleep woke after 78 s in the full parallel run).
+- Agent loop: `TaskAgent(model:client:).run(onEvent:)` (`GaugeMCP`) -> `AgentOutcome` (reason submitted/stepLimit/cancelled/failed, steps, filledAnswers, skippedTaskIDs); never throws, cancel = cancel the Task running `run`. Models implement `ToolCallingModel.generate(messages: [AgentMessage], tools: [AgentToolDefinition]) -> ModelResponse` (text, toolCalls with RAW `argumentsJSON`, `malformedToolCalls` for markup that has no parsable name). The agent validates the JSON, so a model implementation must NOT drop bad calls. `AgentToolDefinition.functionJSON` is the chat-template `tools` entry. Test models: `ScriptedModel` + `wellBehavedStep` in `TaskAgentTests`.
+- 今日任務 screen: `TaskSimulationView` + `TaskSimulationModel` (app). The app fetches the list itself with `server.call(.getTodayTasks, [:])` so the form shows before the agent starts; the agent's own get_today_tasks then gets the same unsubmitted sheet. The agent runs in a `Task.detached` that the model keeps (`agentTask`), and its events come through `AsyncStream.makeStream`. To cancel, cancel ONLY `agentTask`: cancelling the task that reads the stream ends the `for await` at once, so `.finished` never arrives and the screen stays on "running". `AgentOutcome`'s init is internal: the app cannot make one.
+- Real tool-calling models: `MLXToolCallingModel(modelDirectory:)` (`GaugeMLX`, `.Model` = folder names) sends text only through the model's chat template (`tools` = parsed `functionJSON`, `enable_thinking: false`) and parses with `ToolCallOutputParser` (built-in `ToolCallFormat.qwen35` parser per block; rejected blocks are passed on, never dropped). `unload()` = `VisionModelService.unload()`; new kinds of MLX requests go through `VisionModelService.perform` so unload can cancel them. Simulator/tests: `ScriptedToolCallingModel` (`GaugeMCP`, behaviour from `GAUGE_STUB`). App: `AgentModel.make()` -> (model, release). Real-model agent run: `completesATaskListWithTheRealModel` (in the default run, ~75 s Debug; `TEST_RUNNER_GAUGE_AGENT_REPORT=/tmp/x.txt` saves every step and raw output).
+- Agent measurement: `measuresTaskAgents()` (`GaugeMLXTests`, opt-in) with `TEST_RUNNER_GAUGE_AGENT_MEASURE=all|<model folder>`, `TEST_RUNNER_GAUGE_AGENT_SEEDS=1,2,3,4,5`, `TEST_RUNNER_GAUGE_AGENT_MEASURE_REPORT=/tmp/x.txt` (one `RUN` tab-separated line per list + every step, appended so split runs combine). Run in Release; both models take ~7 min together. Error types come from the fixed opening words of TaskAgent's `.error` messages (`AgentRunMeasurement.agentErrorType`): change both together.
+- Before/after regression of `comparesMethodsOnReferencePhotos()`: `git worktree add --detach /tmp/x <base>`, symlink `ModelAssets` and `reference` into it, run with its own `-derivedDataPath`, compare `COMPARED` lines with the timings stripped (Release takes ~45 s). Remove the symlinks before `git worktree remove --force`.
 ---
 
 # Ralph Progress Log
-Started: 2026年12月18日 星期五 01時04分44秒 CST
+Started: 2026年12月27日 星期日 04時16分23秒 CST
 ---
 
-## 2026-12-18 20:06 - US-001
-- Finished and verified `scripts/download_model.sh` (a draft already existed, uncommitted): pinned revision, per-file SHA-256 manifest, resumable download.
-- Verified: real run exits 0 and resumed the partial weights file; independent `shasum` of model.safetensors matches; rerun with a fake `curl` never called it and left the weights untouched; corrupt weights in a scratch copy exit 1 with a mismatch error; weights are git-ignored; simulator build succeeded.
-- Files changed: scripts/download_model.sh, .gitignore, prd.json, progress.txt
+## 2026-12-27 05:30 - US-001
+- Collected 36 task images in `AnalogGaugeReader/SimulationImages/` with `catalog.json` (id, file, kind, answers, sourceURL, author, license, title, verified:false):
+  - 13 analog gauges (gauge-01…13; 6 non-zero readings, 7 at rest reading 0), all from Wikimedia Commons.
+  - 14 seven-segment displays (sevenseg-01…14): decimals in 22.9, 23.6, 13.4, 16.0, 30.8, -0.4, 0.0, 26.2, 16.5, -1.234567; minus signs in sevenseg-06 (-0.4 °C, lit segment), sevenseg-08 (calculator "MINUS —" annunciator, -12345678) and sevenseg-10 (VFD "-1.234567 -89").
+  - 9 charts/tables: 7 licensed Excel-style charts from Commons (chart-01…07) + 2 SYNTHETIC ones (chart-08 bar chart, chart-09 table) drawn once by `scripts/simulation/make_synthetic_charts.py`, source '合成', licence CC0 — only 7 suitable licensed charts with readable numbers were found within the time spent.
+  - Licences: Public domain, CC0, CC BY 2.0/4.0, CC BY-SA 2.0/2.5/3.0/4.0 only. Nothing from `reference/`.
+  - Images resized to longer side <= 1600 px (from Commons' 1280 px standard thumbnails or originals). Answers were read by the agent from the photos; gauge/seven-seg answers carry a `tolerance`. All `verified:false` — a person should confirm them, especially gauge-03 (2 bar, tol 1), gauge-02 (1.25 bar) and gauge-06 (100 psi).
+- `GaugeCore/SimulationCatalog.swift`: Codable model + `isAllowedLicense` + `load(from:)`; `SimulationCatalogTests` (4 tests) checks files exist, fields, licences, <= 1600 px, the counts per kind, and the pbxproj exceptions.
+- Xcode: `SimulationImages` folder reference in Resources + per-file membership exceptions on the synchronized `AnalogGaugeReader` group; verified the built .app has `SimulationImages/` (37 files) and no copies at the bundle root.
+- Checks: app build `** BUILD SUCCEEDED **`; package tests `** TEST SUCCEEDED **` (137 tests) with the known 7-minute `readsDialsOfSyntheticGauges()` skipped as per the patterns (this story touches no MLX code).
+- Files: AnalogGaugeReader/SimulationImages/*, Packages/GaugeKit/Sources/GaugeCore/SimulationCatalog.swift, Packages/GaugeKit/Tests/GaugeCoreTests/SimulationCatalogTests.swift, scripts/simulation/make_synthetic_charts.py, AnalogGaugeReader.xcodeproj/project.pbxproj
 - **Learnings for future iterations:**
-  - model.safetensors is 1,782,040,921 bytes (about 1.78 GB), relevant to the US-007 size limit.
-  - Partial downloads are kept as `ModelAssets/.<file>.part`, outside the model folder, so they cannot end up in the app bundle.
-  - The tool shell is zsh: `PIPESTATUS` is empty there, so read `$?` without a pipe.
-  - `archive/` and `scripts/ralph/` were already untracked before this story and were left uncommitted on purpose.
+  - See the three new Codebase Patterns (SimulationImages exceptions, Commons download throttling, pointer vs counterweight).
+  - The answers schema: gauge/sevenSegment `{value, unit, tolerance}` (+ `text` exactly as displayed for seven-seg); chart `{unit, items:[{label, value}]}`. US-009 tasks should grade against these.
+  - Chart answers for chart-01…04 (German finance charts) are the labelled points, e.g. "Eigenkapitalrendite bei 80 % Fremdkapital" -> 42.
 ---
 
-## 2026-12-18 20:07 - US-002
-- Added the local package `Packages/GaugeKit` (iOS 17 / macOS 14) with `GaugeCore` and `GaugeCoreTests`, and linked `GaugeCore` to the app target.
-- `GaugeCore` contains only `GaugeAngle.normalized` so far, which encodes the PRD angle convention.
-- Verified: macOS package tests ran (1 test, 7 cases) and passed; package builds for iOS 17; app simulator build succeeded; GaugeCore symbols are in the built app binary; a scratch copy of the app with `import GaugeCore` builds.
-- Files changed: Packages/GaugeKit/**, AnalogGaugeReader.xcodeproj/project.pbxproj, prd.json, progress.txt
+## 2026-12-27 06:40 - US-002
+- `scripts/sevenseg/generate.py`: draws seven-segment glyphs as polygons (no fonts), 12 classes (0-9 = 0-9, '.' = 10, '-' = 11). Random per image: 1-6 digits, optional decimal point (55% of rows with >=2 digits, rare trailing dot), leading minus (30%), 15% two-row displays, extra blank leading cells; LCD grey/greenish with dark ink or LED red/green/blue on black (with glow); segment thickness, gap, bevel/rect shape, slant 3-13 deg, ghost segments (55%), round/square dot; bezel, rotation + perspective, plain/noise/gradient background with clutter lines/rectangles, letterbox bars (30%), glare, gaussian/motion blur, noise, brightness, some greyscale, JPEG quality 35-95.
+- Output: TrainingData/sevenseg/train (20,000 images, seed 1) and val (2,000, seed 2), 320x320 JPEG + YOLO txt, meta.json, classes.txt. Train class counts: digits ~8,000-8,400 each, '.' 11,089, '-' 6,984; no invalid boxes. Image i depends only on (seed, i): re-generating val 0-4 gave byte-identical files. Takes ~4 min for 20k on this Mac (multiprocessing); writes are atomic, so a stopped run resumes.
+- Box rule: the tight box around the LIT segments (a '1' is narrow, '-' is flat); the dot box is the dot enlarged by half its size on each side.
+- Inspected 20 previews (`preview.py TrainingData/sevenseg/val /tmp/ss-prev 20`, val 000000-000019: e.g. 388.86, 0282., -12 with 1., 11.035, 64034.5, -77.81, -869 as -8.69, 97480 with dot): every box sits on its character with the right class, dots and minus included. A first trial showed the dot overlapping the next digit with thick segments; fixed by making the cell gap always >= dot diameter + margin, then re-checked.
+- `requirements.txt` (numpy 2.2.6, opencv-python-headless 5.1.0.95), `setup.sh` (python3.12 venv); `.gitignore` adds TrainingData/ and scripts/sevenseg/.venv/.
+- Checks: app build `** BUILD SUCCEEDED **` (no Swift changes); py_compile OK.
+- Files: scripts/sevenseg/{generate.py,preview.py,requirements.txt,setup.sh}, .gitignore
 - **Learnings for future iterations:**
-  - Linking another package product needs three pbxproj entries: PBXBuildFile, the target's packageProductDependencies, and XCSwiftPackageProductDependency. The XCLocalSwiftPackageReference already exists.
-  - To check linked symbols, demangle first (`nm ... | xcrun swift-demangle | grep GaugeCore`) on `AnalogGaugeReader.debug.dylib`; Swift mangling shortens repeated words, so grepping raw names finds nothing.
-  - No app source imports GaugeCore yet.
+  - On small displays the dot is only 1-3 px at 320 px; if US-003 misses dots, consider a minimum dot box size or a larger input, not a different val set.
+  - Real displays sometimes have more than 6 digits (sevenseg-10 has 7 + 2); the generator caps a row at 6 (+ minus) per the PRD.
 ---
 
-## 2026-12-18 20:09 - US-003
-- Added `ScaleMark`, `NormalizedPoint`, `GaugeCalibration`, `GaugeReading`, `GaugeCalibrationError` and piecewise-linear angle-to-value conversion in `GaugeCore`.
-- Verified: macOS package tests passed (15 tests in 2 suites), covering every case the story lists plus each error and Codable round trips; app simulator build succeeded.
-- Files changed: Packages/GaugeKit/Sources/GaugeCore/{GaugeCalibration,ScaleConversion}.swift, Packages/GaugeKit/Tests/GaugeCoreTests/ScaleConversionTests.swift, prd.json, progress.txt
+## 2026-12-27 08:20 - US-003
+- `scripts/sevenseg/model.py`: own CenterNet-style single-stage anchor-free detector (ResNet-like backbone with strides 2-32, FPN to stride 4, heads: 12-class heatmap + box (ox, oy, w, h)), 2,580,440 params; `DeployNet` adds sigmoid and 3x3 peak filtering inside the model; `decode` is the reference decoder.
+- `scripts/sevenseg/train.py`: focal loss + L1 offset + 0.1 L1 size, elliptical Gaussians, AdamW 2e-3 cosine, batch 64, 36 epochs, seed 7, GPU augmentation (channel shuffle, grey, contrast); resumable (`last.pt`, `--max-minutes`), uint8 cache of the JPEGs, `--eval-only`. Ran in 6 foreground pieces: 60.7 min total on M3 Max MPS.
+- Results on synthetic val (2,000 images, best epoch 33, threshold 0.3): PyTorch char accuracy 98.47%, dot recall 97.49%, minus recall 99.56%, image exact 96.05%; Core ML on all 2,000 images: 98.46% / 97.49% / 99.56%.
+- Decoder rule found during training: without suppression, precision was ~97% (char acc ~96.9%) because an unclear digit gets a second, lower-scoring class peak at the same place. A digit is now dropped when its centre lies inside a kept digit's box or vice versa; '.' and '-' are exempt (suppressing them too cut dot recall to 84%). Note: log.json epochs 0-10 were scored without this rule.
+- `scripts/sevenseg/export_coreml.py` (coremltools 9, float16 mlprogram, iOS 17, ImageType RGB scale 1/255, outputs `heatmap` 1x12x80x80 and `box` 1x4x80x80, metadata with classes/stride/grey/threshold): 5.2 MB; on 50 val images same detections on all 50, max score diff 0.005, centre diff 0.00 px.
+- Xcode: file reference + Resources build file for the mlpackage, its 3 files in the inputPaths of "Check Model Files" (error message updated). Built .app contains `SevenSegmentDetector.mlmodelc` at the root (CoreMLModelCompile step seen in the log).
+- `.gitignore`: `ModelAssets/*` + `!ModelAssets/SevenSegment/`; `requirements.txt` pins torch 2.7.0, coremltools 9.0, pillow 12.0.0. README.md documents everything.
+- Checks: app build `** BUILD SUCCEEDED **`. No Swift code changed, so package tests were not run.
+- Files: scripts/sevenseg/{model.py,train.py,export_coreml.py,README.md,requirements.txt}, ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage, .gitignore, AnalogGaugeReader.xcodeproj/project.pbxproj, prd.json, progress.txt
 - **Learnings for future iterations:**
-  - Known limit of the PRD's largest-gap rule: on a 270° dial, only the two end marks (0 at 225°, 10 at 135°) make the 270° scale itself look like the gap, so needles on the scale come back as `isOutOfRange` and needles in the real gap get a wrong in-range value, with no error. Three marks spaced 135° apart can throw `nonMonotonicValues`. US-011 and US-017 should require enough marks or let the user say where the gap is.
-  - Equal largest gaps are resolved by whichever start is monotonic, preferring clockwise-increasing.
-  - Swift Testing: nested tuple-array arguments need an explicit `as [[(Double, Double)]]`, otherwise "type 'Any' does not conform to 'Sendable'".
+  - Quick peek at the 14 real seven-seg photos (whole photo letterboxed to 320): the display digits often appear (sevenseg-09 exactly "12345678.", sevenseg-08 contains "12345678", 01 gives "229" for 22.9), but other printing on the device adds many extra characters and small dots get missed. US-005 will likely need to pick the main row (largest/most confident aligned characters) or a crop, before blaming the model.
+  - Threshold 0.2 scores slightly higher on val (98.53%, dot 97.9%), but 0.3 was fixed beforehand and is the one documented.
+  - torch 2.7 `torch.load` defaults to weights_only=True; our own checkpoints hold numpy scalars, so load them with weights_only=False.
 ---
 
-## 2026-12-18 - US-004
-- Added the test-support target `GaugeFixtures`: `GaugeParameters` (all settings and answers), `GaugeFixture` (pixels, CGImage, PNG), the CoreGraphics renderer, and `GaugeTestSet.standard` with 72 varied gauges.
-- Verified: macOS package tests passed (28 tests); needle direction and numbered ticks were measured from the pixels of all 72 images; PNGs from two separate processes were identical; viewed one image at full size and all 72 in contact sheets; app simulator build succeeded with no GaugeFixtures symbols or project references; sources typecheck for iOS 17.
-- Files changed: Packages/GaugeKit/Package.swift, Packages/GaugeKit/Sources/GaugeFixtures/**, Packages/GaugeKit/Tests/GaugeFixturesTests/**, prd.json, progress.txt
+## 2026-12-27 06:55 - US-004
+- `GaugeCore/SevenSegmentDecoder.swift`: `SevenSegmentCharacter` (symbol digit/dot/minus, box, confidence; init from the model's class index 0-11), `SevenSegmentReading` (text, value, confidence, lines[text, value, confidence, characters, box], mainLineIndex) and `SevenSegmentDecoder` (minimumConfidence 0, overlapIoU 0.3, misplacedPenalty 0.8).
+- Rules: invalid/weak boxes ignored; overlap = centre of one inside the other or IoU > 0.3, keep the more confident (dots only compete with dots, since a dot may sit inside its digit's lower-right corner); rows from digits by vertical overlap >= 50% of the smaller height, '-' joins the row holding its centre, '.' the same with 25% slack below; per row sort by centre x; '-' kept only before the first digit (the one nearest the digits); '.' kept only right after a digit, at most one per line (most confident); each mark dropped by these rules (or fitting no row) multiplies confidence by 0.8. Trailing dot allowed ("12345678." -> 12345678).
+- Tests: `SevenSegmentDecoderTests`, 16 tests (empty input, dot in the box's lower right, two dots, minus in the middle, two-line display, main line choice, tilted row, overlaps, stray marks, invalid input, class indices, number parsing).
+- Checks: app build `** BUILD SUCCEEDED **`; package tests `** TEST SUCCEEDED **` (504 passed, 0 failed) with the 7-minute `readsDialsOfSyntheticGauges()` skipped per the patterns (no MLX code touched).
+- Files: Packages/GaugeKit/Sources/GaugeCore/SevenSegmentDecoder.swift, Packages/GaugeKit/Tests/GaugeCoreTests/SevenSegmentDecoderTests.swift, prd.json, progress.txt
 - **Learnings for future iterations:**
-  - Viewing the image found a zero mark printed as "-0" although all tests passed. Interpolated values near zero can be about -1e-17; the US-015 result text should guard against "-0" too.
-  - `parameters.radius` is the dial face inside the bezel; the bezel extends to 1.08 radii. The needle tip is at 0.8 radii, the tail at most 0.35, number labels at 0.68, ticks at 0.82-0.93.
-  - The tail is wider than the needle, so US-005 cannot pick the tip by thickness; length is what distinguishes it.
-  - `needleFraction = nil` draws a dial without needle or hub, for the US-005 no-needle test.
-  - The set has only evenly spaced, clockwise, front-facing dials without glare or shadows, so its results say little about real photos.
-  - Swift tests build unoptimized: the fixture tests take about 30 s. Use `-only-testing:` while iterating.
+  - A row with two numbers ("-1.234567 -89" on sevenseg-10) decodes as ONE number: the second minus is dropped as misplaced. If US-005 needs both, split a row at large horizontal gaps before decoding, not inside the minus rule.
+  - `mainLineIndex` is the line with the tallest digits, a first answer to the "pick the main row" problem noted in US-003; extra printed text on real devices may still form its own lines.
 ---
 
-## 2026-12-18 - US-005
-- Added `NeedleDetector`, `NeedleDetection` and `GaugeImage` to `GaugeCore`. It looks for a thin stripe that differs from the dial on both sides and runs unbroken from the hub, then fits a line through the midpoints between its edges. No colour is assumed.
-- Verified by the final package test run (macOS, passed) and a successful app simulator build; GaugeCore also typechecks for iOS 17. Measured on `GaugeTestSet.standard`, unchanged:
-  - Exact centre, 72 cases: 100% within 2°, mean 0.032°, p95 0.097°, max 0.31°.
-  - Centre off by 3% of the radius, 288 cases (4 directions each): 100% within 2°, mean 0.033°, p95 0.102°, max 0.35°.
-  - No tip/tail reversals. The same 72 dials without a needle: highest confidence 0.
-- Files changed: Packages/GaugeKit/Package.swift, Packages/GaugeKit/Sources/GaugeCore/{GaugeImage,NeedleDetector}.swift, Packages/GaugeKit/Tests/GaugeCoreTests/NeedleDetectorTests.swift, prd.json, progress.txt
+## 2026-12-27 07:30 - US-005
+- `GaugeCore/SevenSegmentDetector.swift`: protocol `SevenSegmentDetecting` (`characters(in:area:filter:)`, square area in image pixels that may reach outside, letterbox grey 114) and actor `SevenSegmentDetector` (Core ML, threshold 0.3, `.all` compute units, `.cpuOnly` in the simulator; `prepare()`/`unload()`). Input filter `.dimUnsaturated(display:)`: darkens grey pixels (weight from colourfulness max-min relative to the area's top 0.5% colourfulness, 0.45..0.65 of it) — applies only if the display box's first-quartile brightness < 120 (dark LED, not LCD) and the area's top-0.5% colourfulness > 100.
+- `GaugeCore/SevenSegmentReader.swift`: `read(_ image: CGImage)` and `read(photo: Data)` (via `UprightImage.decode`). Steps: search whole image + tiles (side max(640, 0.4*longer side), half-tile steps; drop digits < 12 input px and boxes cut by an inner tile edge) -> merge duplicates by summed-confidence vote -> clusters (height ratio <= 1.4, vertical overlap >= 0.6, right-edge distance <= 1.4 h; '.'/'-' attached within [minX-1.6h, maxX+0.3h]) -> score (decoded main line: digits conf + 0.5 * marks, times spacing regularity) -> top 3 clusters re-read in a close-up (digits ~65 input px, >= 1.5x cluster width, never enlarged; if that square covers the whole image, the search's whole-image area is reused) with the filter first; the filtered result wins only if every character it lost is an 8 or '-' (unlit segments) -> drop a trailing full-height digit (0,2,3,5,6,8,9) that is short and off the row line (unit '°'/'c') -> `SevenSegmentDecoder`.
+- Measurement (`TEST_RUNNER_SEVENSEG_MEASURE=1`, Release `-configuration Release ENABLE_TESTABILITY=YES`, M3 Max):
+  - US-001 photos: 11/14 = 78.6% fully correct (main line == answers.text). Failures: sevenseg-07 "0.0" read "66." (unlit grey segments read as 8, and the close-up of the display keeps a wrong 8 and loses the dot, so a cluster of building windows/clock wins); sevenseg-08 "-12345678" read "12345678." (the minus is a printed "MINUS —" annunciator, not a segment; the '.' is a stray detection at the end); sevenseg-10 "-1.234567 -89" read "232.45267" (VFD with two numbers on one row, letters-like grid, outside the training data).
+  - HONEST CAVEAT: the reader's rules and constants were tuned while looking at these same 14 photos (no other real seven-segment photos exist in the repo), so 78.6% is optimistic for new photos.
+  - Synthetic val (2000): one-line displays 1601/1723 = 92.92% exactly right; two-line displays 262/277 = 94.58% with one line exactly right; model + decoder alone on the whole image 1923/2000 = 96.15% (all lines). The reader loses ~3 points on synthetic, mostly a real leading '-' or '8' dropped by the unlit-segment rule, and tiny digits (< 12 px) ignored.
+  - Time per photo incl. JPEG decode, Release: mean 0.066 s, max 0.097 s (limit 0.2 s). Debug: ~0.45 s.
+- Tests: `SevenSegmentReaderTests` (14: tiling, edge/tiny filters, voting merge, clusters, unit symbol, tilted rows, spacing, fake-detector reading, filter, output decoding, strided/Float16 conversion, real model on sevenseg-09 via `read(photo:)` and sevenseg-14 boxes), `SevenSegmentMeasurementTests` (opt-in).
+- Checks: app build `** BUILD SUCCEEDED **`; package tests `** TEST SUCCEEDED **` (167 passed, 0 failed, 2 skipped = the opt-in measurements) with the 7-minute `readsDialsOfSyntheticGauges()` skipped per the patterns (no MLX code touched).
+- Files: Packages/GaugeKit/Sources/GaugeCore/{SevenSegmentDetector,SevenSegmentReader}.swift, Packages/GaugeKit/Tests/GaugeCoreTests/{SevenSegmentReaderTests,SevenSegmentMeasurementTests}.swift, scripts/sevenseg/README.md, prd.json, progress.txt
 - **Learnings for future iterations:**
-  - Confidence is 1.0 on every standard image, so this set says nothing about how well confidence is calibrated.
-  - A scratch probe (not committed) degraded the 72 images further. Confident (>= 0.5) but more than 2° wrong: blur sigma 4 px, 4 cases; sigma 7, 12; sigma 10, 19; nearly dial-coloured needle, 3; needle width 0.012, 1. Extra noise (up to 0.45) and darkness (down to 0.1) caused none. So confidence does NOT detect a badly blurred photo; US-011 should consider a separate sharpness check.
-  - In the same probe, all 288 cases stayed within 2° with the centre off by 5% and by 8%; at 12% only 224 did, with 10 confidently wrong.
-  - `angle` is the needle's own direction, not the angle at which the tip is seen from the given centre. With a wrong centre these differ (about 2° for 3% of the radius), while mark angles in US-011 are measured from that wrong centre. Consider this when building the pipeline and the US-016 overlay.
-  - Not tested: real photos, perspective, glare, needle shadows, hubs larger than 0.18 radii (the search starts there), and needles much shorter than 0.8 radii.
-  - Optimized, one detection takes about 8 ms on this Mac at fixture sizes; unoptimized test builds take most of a second.
+  - Detector boxes enclose LIT segments: 1, 4 and 7 are legitimately shorter/narrower than the row, and a 1 sits at the right of its cell — any rule on box height or gaps must allow for that (use right edges for pitch).
+  - Close-ups must not enlarge synthetic-size images or re-centre needlessly: that alone lost dots and changed digits on synthetic val.
+  - US-006 can use `SevenSegmentReader` as is; prepare the detector once (first prediction is slow) and pass upright images. Model memory/disk numbers are still to be measured there.
+  - A prototype in Python with coremltools (`ct.models.MLModel(...).predict`) was a fast way to try tiling/cluster ideas before writing Swift.
 ---
 
-## 2026-12-18 - US-006
-- Added target and product `GaugeMLX` (GaugeCore, MLXVLM and MLXLMCommon from mlx-swift-lm 3.33.0, Tokenizers from swift-transformers 1.4.0) and linked it to the app. Its only code so far is `LocalTokenizerLoader`.
-- Installed the Metal Toolchain (it was missing); `xcrun metal --version` now prints 32023.921.
-- Verified: full package tests passed (40 tests, 0 skipped), including an MLX calculation on the GPU and the real Qwen3-VL tokenizer and chat template; app simulator build succeeded and contains GaugeMLX and MLXVLM symbols but no GaugeFixtures; unsigned iOS device build succeeded; the app launched in the iPhone 18 Pro simulator and was still running after 6 s.
-- Files changed: Packages/GaugeKit/{Package.swift,Package.resolved}, Packages/GaugeKit/Sources/GaugeMLX/LocalTokenizerLoader.swift, Packages/GaugeKit/Tests/GaugeMLXTests/GaugeMLXTests.swift, AnalogGaugeReader.xcodeproj/{project.pbxproj,project.xcworkspace/xcshareddata/swiftpm/Package.resolved}, prd.json, progress.txt
+## 2026-12-27 07:40 - US-006
+- Home screen: new 「七段顯示器」 section under the gauge buttons with 拍照 (disabled without a camera, like the gauge one) and 從相簿選取. `ContentView` remembers the purpose of the next photo (`Purpose.gauge|sevenSegment`) and pushes `SevenSegmentResultView` for seven-segment photos (no preview step; reading takes ~0.25 s in the simulator).
+- `SevenSegmentResultView`: photo with a coloured box and class label per detected character (digits green, '.' yellow, '-' pink), plus a 「顯示器放大」 crop around the characters when they span < 40% of the photo width (otherwise the boxes are unreadably small); 「讀值」 card with the main line's text as displayed in a big monospaced font (minus, dot, zeros kept), number of lines if > 1, 信心 %, the hint 「信心偏低，請對照照片確認數字、小數點與負號。」 when confidence < 0.6 or no numeric value, 「讀不到數值」 when nothing was found, and the reading time; model card in the same format as `ReadingMethod` (name / detail / resources): 「七段顯示器偵測（自訓練）」, the PRD's technique text, 「記憶體約 0.1 GB · 模型 5.0 MB」.
+- Memory: new opt-in `measuresMemory()` (Release, M3 Max, run alone): process footprint 60 MB before loading, peak 103 MB after loading the model and reading sevenseg-01 enlarged to 3072x2280 three times (+43 MB). Disk: compiled `SevenSegmentDetector.mlmodelc` in the app = 5.0 MB. Low-confidence threshold 0.6 chosen from `measuresTaskPhotos()`: correct readings 0.56-0.99 (most > 0.9), the wrong sevenseg-07 "66." 0.36 (49% in the simulator, CPU only).
+- Simulator verification (throwaway xcodegen UI-test project in /tmp, iPhone 17 Pro iOS 27.0 made with simctl create and deleted afterwards; sevenseg-06/07 added to the library as PNG copies): screenshots show the home entry, sevenseg-06 read "-0.4" (99%) with boxes for '-', 0, '.', 4 in the close-up, the model card, and after 重新選擇 sevenseg-07 read "66." (49%) with the orange low-confidence hint. A first run found that 重新選擇 kept showing the previous photo's result (fixed with `.task(id:)`). The camera path could not be exercised (simulator has no camera); it reuses the existing `CameraView`.
+- Checks: app build `** BUILD SUCCEEDED **`; package tests `** TEST SUCCEEDED **` (167 passed, 0 failed, 3 skipped = opt-in measurements) with `readsDialsOfSyntheticGauges()` skipped per the patterns (no MLX code touched).
+- Files: AnalogGaugeReader/{HomeView,ContentView,SevenSegmentModel,SevenSegmentResultView}.swift, Packages/GaugeKit/Tests/GaugeCoreTests/SevenSegmentMeasurementTests.swift, prd.json, progress.txt
 - **Learnings for future iterations:**
-  - Model weights have NOT been loaded and no inference has run yet; that is US-008.
-  - Tokenizers pulls in swift-transformers' Hub module and swift-huggingface, so download code is in the binary although nothing calls it (relevant to FR-3).
-  - `GaugeMLXTests` finds the model via `#filePath` in `ModelAssets/`, and its tokenizer test is skipped if the model is missing. Reuse this for the US-008 integration test.
-  - `GaugeMLX` does not declare the `MLX` product yet (only its tests do). Add it to the target when US-008 needs `MLX.Memory`.
-  - The Debug simulator build is universal (arm64 and x86_64); its debug dylib is about 162 MB, before any model.
-  - The user's open Xcode changes the tracked `xcschememanagement.plist`; that change was left uncommitted on purpose.
+  - See the three new Codebase Patterns (`.task(id:)` for reused destinations, addmedia from /tmp + picker cell identifier, memory measurement).
+  - Confidence differs a little between Mac (ANE/GPU) and simulator (CPU only), e.g. 0.36 vs 0.49 on sevenseg-07; do not put tight confidence assertions in UI tests.
+  - US-012 can reuse the picker-driving code: pick a cell by index from `PXGGridLayout-Info` images, then wait for a result label.
 ---
 
-## 2026-12-18 - US-007
-- Added the model folder to Copy Bundle Resources as a folder reference, a "Check Model Files" build phase that runs first, and the increased-memory-limit entitlement (Debug and Release).
-- **App size (sum of file sizes):** Release for device, signed: 1,847,564,933 bytes (1.85 GB). Debug for simulator: 1,965,564,059 bytes (1.97 GB). Both are under 4 GB.
-- Verified: simulator Debug build succeeded, and the bundled model.safetensors and config.json match the pinned SHA-256 values; signed Release device build succeeded and `codesign -d --entitlements -` shows the entitlement; the app installed, launched and was still running after 6 s in the iPhone 18 Pro simulator.
-- Verified in a scratch copy: builds without the model folder, without model.safetensors, and without config.json (incremental, after a good build) each failed with "Model file missing: ... Run scripts/download_model.sh"; restoring the weights made the build succeed.
-- Files changed: AnalogGaugeReader.xcodeproj/project.pbxproj, AnalogGaugeReader/AnalogGaugeReader.entitlements, prd.json, progress.txt
+## 2026-12-27 08:00 - US-007
+- `GaugeCore/ChartLayout.swift`: `ChartText`, `ChartPair`, `ChartTableReading`, `ChartNumber` (parses "4.898,98", "18,00 %", "1,234.5", "−3"; image-level decimal-comma detection from "…,00" or "1.234,5"; "x,y" data labels like "5,25" only when the image has no decimal commas) and `ChartLayout` (rules: table pairs first-cell -> last-number from the Vision table or from two aligned text columns (spreadsheet) with >= 3 numeric rows, texts inside a table are used up; value-axis ticks removed (right-aligned decreasing column, plus anything else in that label band), which also fixes the orientation; xy labels; best category row (vertical) / column (horizontal) by number of x / y aligned data labels within half the category spacing, data labels must be clearly beyond the categories; multi-line category labels joined upwards; leftover numbers stacked at the same x pair as (lower text, upper value) for marked points in line charts; words only a space apart are merged into one phrase first).
+- `GaugeCore/ChartTableReader.swift`: `RecognizeDocumentsRequest` (largest table, cells' transcripts, table box) + `RecognizeTextRequest` (accurate, no language correction, zh-Hant + en-US); each line split into words with their own boxes (Vision joins neighbouring labels into one line, e.g. "Spirited Away Howi's Moving").
+- Pair accuracy on the 9 US-001 charts/tables (`readsTaskCharts()`, macOS 27, M3 Max): **6/9 images all pairs correct** (chart-03, 04, 06, 07, 08, 09), 28/33 answer items found, ~0.5-0.9 s per image.
+  - chart-01: only "2.449,49 -> 4898.98" (marked point); the answer labels "optimale Bestellmenge"/"Gesamtkosten (Minimum)" come from the legend, not from positions.
+  - chart-02: rotated x tick labels are unreadable for Vision and the answer "Anteil Fremdkapital = 50" is the axis title; the 18,00 %/50,00 % point is found by neither the stacked rule (junk rotated fragments win) nor a category row.
+  - chart-05: 5/6; OCR reads "Howl's" as "Howi's" (label "Howi'sMoving Castle 2004").
+  - Scoring (`ChartPairScore` in the test file): value within 0.5%, label equal / contained (case and spaces ignored, not for numeric labels) or the pair's numeric label appears as a number in the answer label (line chart x positions: "50,00%" for "Eigenkapitalrendite bei 50 % Fremdkapital"); an image is all correct when every item is found and no pair with a matching label has another value. Extra pairs (e.g. spreadsheet row numbers "12 -> 10" in chart-07) are not penalised.
+  - HONEST CAVEAT: the rules were tuned while looking at these same 9 images (no others exist), so 6/9 is optimistic for new charts.
+- Tests: `ChartTableReaderTests` (12): number parsing, decimal comma/xy detection, vertical bars, multi-line labels, horizontal bars, spreadsheet columns as table, Vision table, xy labels, marked points, tick removal, scoring rule, real charts.
+- Checks: app build `** BUILD SUCCEEDED **`; package tests `** TEST SUCCEEDED **` (179 passed, 0 failed, 3 skipped = opt-in measurements) with `readsDialsOfSyntheticGauges()` skipped per the patterns (no MLX code touched). No UI change.
+- Files: Packages/GaugeKit/Sources/GaugeCore/{ChartLayout,ChartTableReader}.swift, Packages/GaugeKit/Tests/GaugeCoreTests/ChartTableReaderTests.swift, prd.json, progress.txt
 - **Learnings for future iterations:**
-  - The build check only tests that each file exists and is not empty; SHA-256 is checked by the download script, not on every build.
-  - User script sandboxing is on, so a build phase should declare every file it reads in Input Files. The check loops over that list.
-  - Signed device builds work from the command line on this machine without `-allowProvisioningUpdates`. Nothing was installed on a physical device, and the memory limit's effect there is untested (US-022, US-024).
-  - No app code reads the bundled model yet; loading is US-008.
-  - Each DerivedData folder now holds about 2 GB of model per configuration; delete scratch ones in /tmp.
+  - Vision cannot read the 90°-rotated x tick labels of the German Excel charts; they come back as fragments ("00", "49", "404244464850525456") that look like a category row. Rules must not trust the lowest row blindly (here: the row with the most aligned data labels wins).
+  - `RecognizeDocumentsRequest` found the synthetic chart-09 table perfectly but no table in the chart-07 spreadsheet screenshot (hence the aligned-columns fallback), and a junk 3-row "table" in chart-02.
+  - Swift regex literals containing `*/` break parsing (block-comment end): use `#/.../#`.
+  - For US-008 `read_chart_or_table`: return `pairs` plus `texts` so the model can still answer chart-01/02-style questions from the raw text; `ChartTableReader` needs `if #available(iOS 26, macOS 26, *)` while GaugeKit's platforms stay iOS 17 / macOS 14.
 ---
 
-## 2026-12-18 20:48 - US-008
-- Added the actor `VisionModelService` to `GaugeMLX`: loads Qwen3-VL from a local folder, answers a prompt about an image at temperature 0, with a token limit, cancellation, an image size limit (default 1024 px), `MLX.Memory.cacheLimit` (default 20 MB), `unload()`, and errors that name a missing folder or files.
-- **The integration tests really ran with the real model; they were not skipped.** Final full package run on macOS: 47 tests passed, 0 skipped, 0 failed.
-- Verified: for `GaugeTestSet.standard[0]` the model listed 0, 10, ... 100 and °C, which matches the image (viewed). Asking twice gave the same answer. Loading added over 1 GB of MLX memory and `unload()` brought it back to within 50 MB. Cancelling and unloading each stopped a long answer in under 3 s. With model.safetensors temporarily moved away, the three integration tests were reported as "Skipped: Model missing: run scripts/download_model.sh"; the file was then restored. App simulator build succeeded.
-- Files changed: Packages/GaugeKit/Package.swift, Packages/GaugeKit/Sources/GaugeMLX/VisionModelService.swift, Packages/GaugeKit/Tests/GaugeMLXTests/{GaugeMLXTests,VisionModelServiceTests}.swift, prd.json, progress.txt
+## 2026-12-27 08:15 - US-008
+- Dependency: official `modelcontextprotocol/swift-sdk` `exact: "1.0.0"` (rev b91d1f0; tools-version 6.2.3, fine with Xcode 27.1 / Swift 6.4). It needs iOS 18 / macOS 15, so GaugeKit's platforms went from iOS 17 / macOS 14 to **iOS 18 / macOS 15** (the app is iOS 26.6). Both Package.resolved files updated and committed (adds swift-sdk, swift-crypto, swift-asn1, swift-log, swift-system, swift-nio, Yams, swift-docc-plugin ... as resolved pins; only MCP's library deps are linked).
+- New target/product `GaugeMCP` (GaugeCore + MCP, no MLX): `GaugeMCPServer` (actor; `connect()` -> in-process `Client` via the SDK's `InMemoryTransport`, no network port), `GaugeImageLibrary` (catalog ids + user photos `user-N`, decodes with `UprightImage`; answers are never exposed), `GaugeRecognizing` + `CoreMLGaugeRecognizers` (needle models loaded per reading and released; seven-segment detector kept; `ChartTableReader` behind `#available(iOS 26, macOS 26)`), `GaugeToolName` (tool definitions, zh + en descriptions, JSON Schema), `CompareOperator`, `RecognitionMethodInfo`.
+- Tools: `list_recognition_methods`, `read_analog_gauge(image_id, method=gaugelens_mv2npp|gaugelens|mv2npp)`, `read_seven_segment(image_id)`, `read_chart_or_table(image_id)` (table, pairs with value_text, texts with pixel boxes), `compare_value(value, operator, threshold)` -> "yes"/"no" (`==` with 1e-9 relative slack; numbers as strings accepted). Unknown image_id / missing or bad args / reader errors -> `isError: true` with a readable zh+en message; unknown tool name -> JSON-RPC error.
+- INTERPRETATION: the PRD's default method `gaugelens_mv2npp` was implemented as "gaugelens first, mv2npp only if gaugelens gives no value"; the result's `method` says which one produced it.
+- Real-model check on the 13 catalog gauges (printed by a throwaway version of the test): only gauge-03, 05, 06, 09, 11 give a value; gauge-05 gaugelens 44.6 (answer 44 psi) and gauge-09 0 kPa are right, gauge-06 754 (answer 100 psi), gauge-11 8.1 bar (answer 0) are wrong; the rest are no_reading (dial not found / needle beyond marks). This is the existing pipeline's accuracy on these photos, not an MCP issue, but US-009/US-013 must expect many gauge tasks to be unanswerable or wrong.
+- Tests: `GaugeMCPServerTests` (9, serialized): tools/list (names, bilingual descriptions, schemas, method enum/default), list_recognition_methods, compare_value (7 cases + string numbers + bad args), tool errors for unknown ids/missing args/MLX method/throwing reader/unknown tool, read_analog_gauge with a fake (default method passed, outcome JSON), read_seven_segment with the real model (sevenseg-09 == catalog text, also as `user-1`), read_chart_or_table with Vision (chart-09 all 5 pairs, spaces ignored), real needle models (gauge-05 gaugelens value ~44, gauge-11 default falls back to mv2npp, gauge-01 no_reading; enabled only if `ModelAssets/NeedleModels` exists).
+- Checks: app build `** BUILD SUCCEEDED **`; `xcodebuild build -scheme GaugeMCP -destination 'generic/platform=iOS Simulator'` `** BUILD SUCCEEDED **`; package tests `** TEST SUCCEEDED **` (xcresult: 191 total, 188 passed, 0 failed, 3 skipped = opt-in measurements) with the 7-minute `readsDialsOfSyntheticGauges()` skipped per the patterns (no MLX code touched; only the deployment target changed).
+- Files: Packages/GaugeKit/Package.swift, Packages/GaugeKit/Package.resolved, AnalogGaugeReader.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved, Packages/GaugeKit/Sources/GaugeMCP/{GaugeMCPServer,GaugeMCPTools,GaugeImageLibrary,GaugeRecognizers,RecognitionMethodInfo}.swift, Packages/GaugeKit/Tests/GaugeMCPTests/GaugeMCPServerTests.swift, prd.json, progress.txt
 - **Learnings for future iterations:**
-  - Only one image's content was checked by eye, with a simple question. This says nothing about accuracy over the test set or about positions; that is US-010.
-  - `Response.reachedTokenLimit` tells when an answer was cut off, so US-010 can tell truncated JSON from bad JSON.
-  - mlx-swift-lm also limits an image to 1,280 image tokens (about 1.3 megapixels, 32 x 32 pixels per token) unless `UserInput.processing.maxPixels` is set, and rounds each side to a multiple of 32. Raising `maxImageSide` above 1024 therefore changes little for square images.
-  - `generation_config.json` asks for sampling at temperature 0.7; `VisionModelService` builds its own `GenerateParameters`, so that file's sampling values are not used.
-  - Cancelling cannot interrupt weight loading or the GPU step in progress (including reading the image); it takes effect right after. Wait for the generation task, not only its stream, before freeing the model: the stream ends earlier than the GPU work.
-  - Files are checked for existence and non-zero size only. A truncated weights file is not detected here and its behaviour was not tested; the download script checks SHA-256.
-  - Not tested: inference, speed and memory on an iPhone (US-022, US-024).
+  - SDK 1.0 API: `Server(name:version:capabilities: [.tools])`, `setHandler(for: ListTools.self) { _, _ in ListTools.Result(tools:) }`, `setHandler(for: CallTool.self) { params, _ in ... }`, `CallTool.Result.error(_:)`, `.structured(encodable, content: [.text(json)])`, `client.callTool(name:arguments:)` -> `.content`/`.isError`/`.structuredContent`. `Value.numberValue` takes int or double (`doubleValue` is nil for `.int`). The SDK's own docs/snippets are in `Examples/Snippets/` of the repo (cloned to /tmp to read).
+  - GaugeMCP is a library product but NOT linked into the app yet; US-012 must add it to the app target (Frameworks phase + packageProductDependencies) and give `CoreMLGaugeRecognizers` the bundle URLs: `NeedleModels/` folder and `SevenSegmentDetector.mlmodelc` at the bundle root.
+  - US-009 adds the task tools: new `GaugeToolName` cases + branches in `call`; the tools/list test asserts the exact tool list, update it.
+  - Swift Testing `#expect(a && (try f()) == b)` does not compile ("operator can throw"); split into two expectations.
+  - Vision returns "A線" for the label "A 線": compare chart labels without spaces.
 ---
 
-## 2026-12-18 20:54 - US-009
-- Added `DialObservation` (with `NormalizedRect`, `ScaleLabel`), `DialObservationParser`, `DialObservationError` and `GaugeUnit` to `GaugeCore`, plus the internal `LenientJSON` reader.
-- Verified: full macOS package run passed (64 tests, 0 skipped, 0 failed), covering every case the story lists, including a response cut at every possible length and 20,000 nested brackets; app simulator build succeeded.
-- Files changed: Packages/GaugeKit/Sources/GaugeCore/{DialObservation,DialObservationParser,GaugeUnit,LenientJSON}.swift, Packages/GaugeKit/Tests/GaugeCoreTests/DialObservationParserTests.swift, prd.json, progress.txt
+## 2026-12-27 08:40 - US-009
+- Simulated 今日任務 API + task-list MCP tools.
+  - `GaugeCore/TaskListService.swift`: `TaskListService` (actor; random 0.3–1.0 s delay, seedable SplitMix64, `get(path)` 200/404, `fetchTodayTasks()`, `fetchSheet()`, `lastDelay`), `TaskListGenerator` (4–6 tasks, first two tasks of two different kinds, no repeated photo; gauge/sevenseg: number or 大於/小於 X yes_no with X rounded to a 1/2/5 step and ≥5% of full scale away, inside the gauge's range; chart: item value number or largest item text when the max is unique), `TodayTask`/`TodayTaskList` (snake_case JSON), `TaskAnswerKey`.
+  - `GaugeCore/TaskScorer.swift`: `TaskScorer` (numbers: plain decimals only, within key tolerance = 3% full scale, sevenseg 0; yes_no/text: equal ignoring case and all whitespace), `TaskAnswerFormatError` (zh+en explanation), `TaskSheet` (fill/replace, submit, submission counts, score), `TaskSheetError`.
+  - `GaugeMCP`: new tools get_today_tasks (same list until submitted), fill_task_answer(task_id, answer), submit_task_list ({submitted, filled, unfilled, unfilled_task_ids}); errors are isError results.
+  - catalog.json: `scaleMin`/`scaleMax` for every gauge (`SimulationAnswer` has the fields; `catalogIsComplete` checks them). Ranges: 01 0–25, 02 0–6, 03 0–60, 04 0–30, 05 0–160, 06 0–300, 07 0–220, 08 0–200, 09 0–250, 10 0–15, 11 0–275 bar (inner scale, last label 250), 12 0–7, 13 0–10.
+- Files: Packages/GaugeKit/Sources/GaugeCore/{TaskListService,TaskScorer,SimulationCatalog}.swift, Sources/GaugeMCP/{GaugeMCPServer,GaugeMCPTools}.swift, Tests/GaugeCoreTests/{TaskListServiceTests,SimulationCatalogTests}.swift, Tests/GaugeMCPTests/GaugeMCPServerTests.swift, AnalogGaugeReader/SimulationImages/catalog.json.
+- Verified: package tests part 1 ** TEST SUCCEEDED ** (560 passed, 3 opt-in skips), the long MLX test ** TEST SUCCEEDED **, app typecheck ** BUILD SUCCEEDED **. Sample list (seed 3): 4 tasks over gauge-07 (是否小於 60 psi), gauge-05, gauge-11 (read value), chart-01 (item value).
+- No UI change (the screen is US-012).
 - **Learnings for future iterations:**
-  - All test responses are handwritten. The parser has NOT been tried on real model output; US-010 does that and may need to adjust the JSON keys (`dial`, `unit`, `min`, `max`, `labels[].value`, `labels[].point_2d` or `bbox_2d`).
-  - `LenientJSON` exists because Foundation's parsers cannot tell truncated from malformed JSON and reject the whole document for one `NaN` or `1e999`. It is strict about everything else (no trailing commas or single quotes).
-  - A successful parse can be partial: `bounds`, `unit`, `minimum` and `maximum` are optional and `labels` may be empty. US-010 must decide whether that deserves the retry, US-011 whether it is enough.
-  - A repeated value counts as a duplicate even at another position, and the first is kept, which may be the wrong one. Different values at the same position are all kept; US-011's outlier check has to handle those.
-  - A dial box with any edge outside 0-1000 becomes `nil`, not clamped, because clamping would move the centre. If min >= max, both become `nil`.
-  - Numbers in strings are accepted ("0.5", with U+2212 minus too), but not with a comma ("0,5", "1,000"): those labels are dropped as ambiguous.
-  - "kg/cm²" is read as kgf/cm², and a bare "C" or "F" as °C or °F. Unit matching ignores case, so "mPa" becomes MPa.
+  - The answer keys never leave the server: the model sees only `TodayTaskList`; US-012 scores with `await server.taskSheet?.score()`.
+  - `fill_task_answer` normalizes ("20.50" → "20.5", " YES " → "yes") and returns the stored answer plus filled/unfilled counts and the remaining task ids — useful hints for the agent loop (US-010).
+  - Timing assertions: record the drawn value (`lastDelay`) and assert only `elapsed >= delay`.
 ---
 
-## 2026-12-18 21:38 - US-010
-- Added the protocol `DialReading` (`GaugeCore`) and `MLXDialReader` (`GaugeMLX`): a prompt for JSON only that tells the model to ignore the needle, one retry with a different prompt after a parse failure, then the parser's error. Images smaller than 1024 px are enlarged first.
-- **Measured with the real model** on 12 images of the unchanged `GaugeTestSet.standard` (indices 0, 6, ... 66, fixed before measuring), on this Mac:
-  - JSON success: 12/12 (100%), one of them only after the retry.
-  - Unit correct: 12/12 (100%). Range (min and max) correct: 12/12 (100%).
-  - Label angle error from the true centre: **median 1.44°**, p90 20.1°, max 126.4° (101 labels).
-  - Label angle error from the centre of the model's dial box, which is what the app will have: **median 3.98°**, p90 30.6°, max 126.0°.
-  - Centre of the model's box is off by a median of 0.052 radii, p90 0.250, max 0.346.
-  - Printed numbers found: 101/103; numbers not on the dial: 0. About 35 s per image.
-- Verified: the dial-reading test run succeeded, and a second run with all other package tests passed (71 passed, 0 skipped, 0 failed). The two were separate runs, not one. App simulator build succeeded.
-- Files changed: Packages/GaugeKit/Sources/GaugeCore/DialReading.swift, Packages/GaugeKit/Sources/GaugeMLX/{MLXDialReader,VisionModelService}.swift, Packages/GaugeKit/Tests/GaugeMLXTests/MLXDialReaderTests.swift, prd.json, progress.txt
+## 2026-12-27 08:45 - US-010
+- `GaugeMCP/TaskAgent.swift`: `ToolCallingModel` protocol, `AgentMessage` (system/user/assistant/tool, toolCalls, toolName), `AgentToolCall` (name + raw argumentsJSON), `AgentToolDefinition` (from MCP `tools/list` via `TaskAgent.definitions(of:)`; `parametersJSON` = inputSchema, `functionJSON` = OpenAI-style entry for chat templates), `ModelResponse`, `AgentEvent` (modelOutput, toolCall, toolResult, answerFilled, taskSkipped, error, finished), `AgentOutcome`/`AgentStopReason`, `TaskAgent`.
+- Loop: system prompt (zh + English tool names) + start message -> generate -> each call validated and run with `client.callTool` -> result appended as a `tool` message -> until `submit_task_list` succeeds. Guards: 40 steps (one step = one model generation); broken argument JSON / unparsable markup / unknown tool name / plain text without a call are answered with a bilingual error message (tool message, or a user nudge for plain text) and the model goes on; a task is skipped after 3 consecutive failures (isError result, broken call, or a reading with status no_reading/unclear; blamed via task_id, image_id -> task from the get_today_tasks result, else the last task referenced); calls for a skipped task are refused without reaching the server; cancellation checked before/after each generation and tool call, a model throwing CancellationError -> `.cancelled`.
+- Tests `TaskAgentTests` (7, real GaugeMCPServer + instant fake recognizers, seed 3): prompt content/order, normal completion (events, steps = 2 + 2 x tasks, sheet submitted, tool conversion), broken JSON then retry, step limit 40, cancel during step 3, skip after 3 failures, unknown tool + plain text.
+- Checks: TaskAgentTests ** TEST SUCCEEDED **; package tests ** TEST SUCCEEDED ** (xcresult 213 total, 210 passed, 0 failed, 3 opt-in skips) with the long MLX test skipped per the patterns (no MLX code touched); app build ** BUILD SUCCEEDED **; `GaugeMCP` scheme for iOS Simulator ** BUILD SUCCEEDED **. No UI change.
+- Files: Packages/GaugeKit/Sources/GaugeMCP/TaskAgent.swift, Packages/GaugeKit/Tests/GaugeMCPTests/TaskAgentTests.swift, prd.json, progress.txt
 - **Learnings for future iterations:**
-  - The model reads the text well but places it unreliably: some labels are far off, and in development runs whole sets of positions were plainly invented (a constant x, or a straight line). US-011 must expect many bad positions in one image, not just one outlier.
-  - The box centre is often more than 3% of the radius off, and US-005 found wrong needles at 12%. Consider refining the centre from the image before using it (US-011); the PRD's end-to-end goal looks at risk otherwise. The PRD's open question about adding Apple Vision OCR for positions is relevant here and is the user's decision.
-  - Prompt choice, on 12 development images (`make(count: 24, seed: 1)`), median error from true centre / from box centre: points 4.9°/10.2°, boxes 2.8°/9.1°, points + enlarged 3.0°/6.7°, boxes + enlarged 1.4°/3.3°. The samples are small, so only the last is clearly better.
-  - The model ignores "Write the JSON on one line" in many answers; the parser does not care.
-  - Temperature is 0, so a retry with the same prompt would give the same bad answer; `retryPrompt(after:)` differs on purpose.
-  - A partial result (for example no labels or no box) is not a parse failure and is not retried; US-011 decides whether it is enough.
-  - Not tested: the other 60 standard images, real photos, and speed on an iPhone.
+  - US-011: GaugeMLX must add `GaugeMCP` to its dependencies to implement `ToolCallingModel` (GaugeMCP has no MLX, so no cycle). Pass `functionJSON` (parse to a dictionary) as the template's `tools`; map `AgentMessage.role == .tool` to the template's tool role.
+  - When a task is skipped, a `user` message is appended right after the failing tool message (possibly between tool messages of one assistant turn); Qwen templates accept that, check others.
+  - `CallTool.Result.isError` is a non-optional Bool in SDK 1.0.
+  - `xcrun xcresulttool` needs `DEVELOPER_DIR` exported in the same shell.
 ---
 
-## 2026-12-18 - US-011
-- Added `GaugeReadingPipeline`, `ScaleFit` (rejects labels that break even spacing or order) and `ReadingConfidence`/`ReadingThresholds` to `GaugeCore`, plus the optional `GaugeCalibration.gapAngle`: once labels are rejected, the largest space between marks is often not the gap.
-- Asks for manual calibration when there is no dial box, when fewer than 3 labels or not more than half of them agree, when the needle is unclear, or when the needle is beyond the last usable mark although the printed scale continues.
-- Verified: package tests passed on macOS in two separate runs (95 tests; then the real-model dial test alone, 1 test), 0 skipped, 0 failed; app simulator build succeeded.
-- Extra measurement, not a committed test: saved real responses from US-010 replayed through the pipeline. Error is in % of the range.
-  - 12 standard images: 8 readings (6 high, 1 medium, 1 low), all within 1.0%; 4 asked for manual calibration. So 8/12 within 5%, under the PRD's 80% goal on this small sample.
-  - 72 development responses (24 images, several older prompts, so not independent): the worst "high" was 4.1%, the worst "medium" 8.1%, and "low" reached 22.4%. Thresholds were set before this and not changed after.
-- Files changed: Packages/GaugeKit/Sources/GaugeCore/{GaugeReadingPipeline,ScaleFit,ReadingConfidence,GaugeCalibration,ScaleConversion}.swift, Packages/GaugeKit/Tests/GaugeCoreTests/{GaugeReadingPipelineTests,ScaleConversionTests}.swift, prd.json, progress.txt
+## 2026-12-27 10:10 - US-011
+- `GaugeMLX/MLXToolCallingModel.swift`: `MLXToolCallingModel` (implements `ToolCallingModel` for Qwen3-VL-2B-Instruct-4bit and Qwen3.5-0.8B-4bit via `VisionModelService` + `LocalTokenizerLoader`; `.messages` raw dictionaries with `tool_calls` arguments as objects and `tool` messages with `name`; tools = parsed `AgentToolDefinition.functionJSON`; `enable_thinking: false`; temperature 0, maxTokens 384; text only, no image; `lastGenerationInfo` keeps the raw output and token counts), and `ToolCallOutputParser`.
+- **Tool-call format used**: mlx-swift-lm 3.33's built-in `ToolCallFormat.qwen35` parser (`Qwen35ToolCallParser`), called per `<tool_call>` block for BOTH models. It accepts the JSON payload `{"name","arguments"}` and the XML `<function=…><parameter=…>` payload, and types XML values with the tool schema (numbers stay numbers). Own code around it: finding the blocks (also unterminated ones and bare `<function=…>`), stripping `<think>`, and passing on blocks the built-in parser rejects (as a call with raw arguments when a name is found, else `malformedToolCalls`), because TaskAgent must see bad calls. The library's streaming `generate` tool-call events were NOT used: they drop malformed calls.
+- Observed in the real run: Qwen3-VL wrote only JSON `<tool_call>` (14/14 outputs), Qwen3.5 wrote only XML `<function=…>` (6/6); neither wrote `<think>` (thinking off via the template's empty block).
+- `VisionModelService.perform(_:)` (internal): every request (image or text) goes through it, so `unload()` cancels and waits for agent generations too; memory is freed the same way (after unload: 0 MB of the loaded 1781 MB / 424 MB active memory).
+- `GaugeMCP/ScriptedToolCallingModel.swift`: rule-based fake model for the Simulator (uses the real tool results, compare_value for 大於/小於); `behavior(forStub:)` maps `GAUGE_STUB` error -> throws, unclear -> text only.
+- App: `AgentModel.swift` (`make()` -> scripted model in the Simulator, `MLXToolCallingModel` from the bundle on a device, plus a release closure); `GaugeMCP` product linked to the app target (PBXBuildFile + Frameworks + packageProductDependencies). Not used by any screen yet (US-012).
+- `TaskAgent`: the skip message and the refusal for calls about a skipped task now name the open tasks and the next one, or say "call submit_task_list now". Without it Qwen3-VL repeated read_analog_gauge on the skipped gauge-07 until the 40-step limit (never submitted).
+- **Real-model accuracy (seed 3, Mac M3 Max, Debug, real Core ML/Vision recognizers; no threshold):**
+  - Qwen3-VL 2B: submitted, 14 steps, 58 s, **2/4** correct. task-1 gauge-07 yes/no skipped (both needle models: no_reading); gauge-05 44.582 (answer 44) correct; gauge-11 8.075 (answer 0, within 3% of 275 bar) correct; chart-01 filled 88 (answer 4898.98) wrong although the tool returned the pair 4898.98. An earlier run before the TaskAgent message change filled 4898.98 correctly (3/4) but hit the step limit.
+  - Qwen3.5 0.8B: submitted, 6 steps, 14 s, **1/4** correct. It called get_today_tasks, then filled ALL answers without calling any reading tool (yes, 20.5, 35, 150 invented) and submitted; the yes was luck.
+- Tests: `ToolCallOutputParserTests` (7), `ToolCallingTemplateTests` (3; renders both real chat templates with tools, tool calls, tool responses; Qwen3.5 prompt ends with the empty think block), `ScriptedToolCallingModelTests`, `TaskAgentTests.scriptedModelForTheSimulatorCompletesTheList`, and `VisionModelIntegrationTests.completesATaskListWithTheRealModel(_:)` (both models, must submit, memory freed).
+- Checks: package tests part 1 `** TEST SUCCEEDED **` (225 total, 222 passed, 0 failed, 3 opt-in skips; includes both real-model agent runs); `readsDialsOfSyntheticGauges()` `** TEST EXECUTE SUCCEEDED **` (VisionModelService changed); app build Simulator and generic iOS device (CODE_SIGNING_ALLOWED=NO) `** BUILD SUCCEEDED **`. No UI change.
+- Files: Packages/GaugeKit/Package.swift, Sources/GaugeMLX/{MLXToolCallingModel,VisionModelService}.swift, Sources/GaugeMCP/{ScriptedToolCallingModel,TaskAgent}.swift, Tests/GaugeMLXTests/MLXToolCallingModelTests.swift, Tests/GaugeMCPTests/TaskAgentTests.swift, AnalogGaugeReader/AgentModel.swift, AnalogGaugeReader.xcodeproj/project.pbxproj, prd.json, progress.txt
 - **Learnings for future iterations:**
-  - The model's dial box is the main weakness: all 4 manual standard cases had a centre 0.14-0.35 radii off, and no needle was found. Refining the centre from the image would help most; it was left out because the story derives the centre from the box.
-  - The box surrounds the bezel, so the radius comes out about 1.1 times the dial face. On one development image the needle was then 7.5-8.9 degrees wrong with confidence 1.0.
-  - A needle resting at the end of the scale can be flagged `isOutOfRange` because the end mark is a few degrees off (standard image 48; the value itself was right). US-015 should word that hint carefully.
-  - A whole set of labels shifted by the same amount stays consistent and cannot be noticed (the 22.4% case, which was "low" for its deviation).
-  - Dials with uneven spacing lose labels in `ScaleFit` and normally end in manual calibration; a given calibration supports them.
-  - `unit` is an empty string if the model did not read it; the UI must handle that.
-  - With a given calibration, confidence depends on the needle only. An invalid one throws `GaugeCalibrationError`.
-  - `iteration-prompt.md` still says "Digimon"; the story was taken from `prd.json` as before.
-  - Not tested: real photos.
+  - pbxproj: check new object IDs are unused (`grep -c`) before inserting; the obvious "next" IDs (9D926CA6/A7…) were already taken by the Qwen3-VL folder and the Check Model Files phase.
+  - `<tool_call>`, `<think>` are NOT special tokens in these tokenizers, so `decode(skipSpecialTokens: true)` keeps them.
+  - Qwen3.5's template needs `tool_calls[].function.arguments` as an object (it iterates `|items`); Qwen3-VL accepts an object or a string.
+  - Qwen3.5 0.8B follows the call format perfectly but skips the reading step; US-012/US-013 should expect wrong answers from it, and prompt changes for it should be tried with the real-model test and its report.
+  - `ScriptedToolCallingModel` + `QuickRecognizers` fill predictable answers (12 / chart 1 / A); use it for UI tests in the Simulator.
 ---
 
-## 2026-12-18 22:06 - US-012
-- Added the home screen (拍照 disabled until US-013, 從相簿選取), the system photo picker without library permission, the preview with 開始分析 and 重新選擇, load errors in Traditional Chinese, and `UprightImage` in `GaugeCore`. Changed the project's development region from `en` to `zh-Hant`.
-- **開始分析 is shown but disabled**: there is nothing to start until US-014, which must enable it in `PhotoPreviewView`.
-- Verified in an iPhone 17 / iOS 27.0 simulator with screenshots: home; picker (it says the app can only access selected items; no permission prompt); a sideways photo tagged EXIF 6 shown upright, and the same pixels without the tag shown as stored; choosing another photo and the same photo again; landscape; back to home. With one photo's original file overwritten by random bytes, the error alert appeared, appeared again for the same photo, and another photo then loaded (in dark mode with large text).
-- Verified on macOS: 100 package tests passed, 0 skipped, 0 failed, covering all 8 EXIF orientations. The long real-model test `readsDialsOfSyntheticGauges()` was NOT run; no code it uses changed. App simulator build succeeded.
-- Files changed: AnalogGaugeReader/{ContentView,HomeView,PhotoPreviewView,GaugePhoto}.swift, AnalogGaugeReader.xcodeproj/project.pbxproj, Packages/GaugeKit/Sources/GaugeCore/UprightImage.swift, Packages/GaugeKit/Tests/GaugeCoreTests/UprightImageTests.swift, prd.json, progress.txt
+## 2026-12-27 09:40 - US-012
+- What was implemented: the 「今日任務模擬（MCP 展示）」 screen.
+  - Home screen: a new section with 「開啟今日任務模擬」 (a NavigationLink). The new screen has the two buttons 「用 Qwen3-VL 2B 完成今日任務」 / 「用 Qwen3.5 0.8B 完成今日任務」, a 取消 button while a run is going, and a link to 「照片出處」.
+  - What a run does: (1) gets a list from a new `TaskListService` with no seed (random each tap) through `server.call(.getTodayTasks)` and shows the form: thumbnail, question, empty answer field; (2) shows 「載入模型中（name）…」 until the first model output (in the Simulator this lasts 1.5 s by design, because the scripted model loads nothing); (3) runs `TaskAgent` and fills answers on `.answerFilled`.
+  - 「MCP 呼叫紀錄（N）」, newest first: step, tool, arguments, a result summary on one line and how long each call took (from the `.toolCall` to the `.toolResult` event time). A DisclosureGroup shows the arguments and result as indented JSON.
+  - When the run ends (submitted, step limit, cancelled or failed): ✓/✗ per row, 正確答案 (shown only now; the unit only for numbers), and a summary with 正確 n/total, 總時間, 步數, MCP 呼叫次數. Afterwards the model is released (`AgentModel.make()`'s release), the MCP sessions are stopped and the Core ML recognizers unloaded. Leaving the screen cancels the run.
+  - 照片出處 (`PhotoCreditsView`): title, author, licence and a tappable source URL for all 36 catalog images.
+- Files: AnalogGaugeReader/{TaskSimulationModel,TaskSimulationView,HomeView}.swift, prd.json, progress.txt. No package or pbxproj changes (the app folder is a synchronized group, so new .swift files are picked up automatically).
+- Checks: app build for the Simulator and for a generic iOS device (CODE_SIGNING_ALLOWED=NO) `** BUILD SUCCEEDED **`, no warnings from app code. Package unchanged, so package tests were not run again.
+- Simulator check (throwaway xcodegen UI-test project /tmp/agr-us012, iPhone 17 Pro iOS 27.0 made with simctl create and deleted afterwards; `** TEST SUCCEEDED **`). Screenshots looked at: 載入模型中 with the empty form and thumbnails and both buttons greyed out; answers filled in during the run; finished: 已送出任務單，模型已釋放, 正確 3/4, 13.6 s, 11 steps, 11 MCP calls, rows with ✓/✗ and the correct answers; the call log with durations (read_analog_gauge ~3 s, read_chart_or_table ~1.4 s, others ~0); an expanded fill_task_answer with its JSON; cancel → 已取消，模型已釋放 with both buttons enabled again; the Qwen3.5 button gives a different list each time; the credits page.
+  - The first simulator run found that 取消 never ended: cancelling the outer task ended the event stream before `.finished`. Fixed as described in Codebase Patterns.
 - **Learnings for future iterations:**
-  - ImageIO reports status "complete" even for truncated files (probed with PNG, JPEG, HEIC, TIFF, GIF), so a photo missing its end can load with a blank part and no error. The user can only see this in the preview.
-  - `pickedItem` is reset to nil after each load; otherwise picking the same photo again would not start a load.
-  - In XCUITest the picker's photos are `app.images` with identifier `PXGGridLayout-Info`. To cause a load error, overwrite a file in the simulator's `data/Media/DCIM/100APPLE`.
-  - Screenshots taken in landscape come out in portrait pixels; rotate them before viewing.
-  - Swift Testing: a `#require` nested inside another `#require` does not compile ("recursive expansion of macro").
-  - Not tested: iCloud-only photos (the "unavailable" message and the loading indicator were not seen), iPad, a real device.
+  - XCUITest did not report a `ProgressView { Text(...) }` label as a static text; `HStack { ProgressView(); Text(...) }` works.
+  - On this machine, iPhone 17 Pro simulators can be created only with iOS 27.0 (`SimRuntime.iOS-27-0`); creating one with iOS 27.1 fails with "Incompatible device".
+  - With the scripted model and the real Core ML/Vision tools, one run takes about 14–18 s in the Simulator.
 ---
 
-## 2026-12-18 22:20 - US-013 (NOT passed: needs a check on a real iPhone)
-- Added the camera screen: AVFoundation preview with a dashed aiming circle and 請正對錶盤, shutter, permission prompt text, and screens for refused, restricted and failed-to-start. 拍照 is disabled with a reason when there is no camera.
-- **Why `passes` is still false:** the live AVFoundation preview and a photo from a real camera were never observed. The simulator has no camera. An iPhone 15 Pro is paired with this Mac, but nothing was installed or photographed on it: that is the user's phone and was not authorised. What remains is in the story's `notes`; the code does not need to be written again.
-- Verified with the real app in an iPhone 17 / iOS 27.0 simulator (screenshots, portrait and landscape): 拍照 disabled, reason shown, tapping it does nothing and the app keeps running.
-- Verified with a scratch copy whose availability check was forced to true: the system prompt with the Chinese usage text, then 不允許, the explanation, and the button opening Settings (its page was still blank in the screenshot).
-- Verified with a scratch copy with a SUBSTITUTE camera (stored JPEG, EXIF 6; says nothing about AVFoundation): finder layout, capture to the same preview screen with the photo upright, 重新選擇 back to the camera, closing during a capture drops the late photo, capture error twice, start failure then retry, restricted screen.
-- Simulator and unsigned device builds succeeded. Package tests were NOT run: nothing in the package changed.
-- Files changed: AnalogGaugeReader/{CameraService,CameraModel,CameraPreview,CameraView,ContentView,HomeView,GaugePhoto}.swift, AnalogGaugeReader.xcodeproj/project.pbxproj, prd.json, progress.txt
+## 2026-12-27 11:30 - US-013
+- What was implemented: measurement of both tool-calling models and the root README.
+  - `measuresTaskAgents()` + `AgentRunMeasurement` in `Tests/GaugeMLXTests/MLXToolCallingModelTests.swift` (opt-in; one model instance per kind reused across seeds, a fresh MCP server/TaskListService per seed; records submitted, correct/total, steps, seconds, broken JSON = malformed markup + bad argument JSON, error types incl. wrong-answer causes: unfilled / filled without calling a reader on that image / filled after reading).
+  - Results (Release, M3 Max, seeds 1-5, same 5 lists for both): Qwen3-VL 2B submit 3/5 (2 x 40-step limit), 10/24 = 41.7% correct, 27.6 steps, 57.9 s mean; Qwen3.5 0.8B submit 5/5, 4/24 = 16.7%, 7.2 steps, 4.5 s; broken JSON 0 for both (174 model outputs). Qwen3.5 NEVER called a reading tool (only get_today_tasks, fill, submit); its 4 correct answers were all yes/no with answer yes. Qwen3-VL: read_analog_gauge no_reading 14x, 19 calls for already-skipped tasks (seed 5 alternated sevenseg-06/gauge-12 for 40 steps, filled nothing), seed 4 filled all 5 but never submitted (said "done" in text), filled task-1 with task-2's compare result, chart-09 "E 線" filled with A 線's 412.
+  - `README.md` (new, zh-Hant): seven-seg technique/training/validation/licence, MCP tool table, text flow of the simulation, measurement tables, known limits, image credits. Licence: code + weights are the project's own; NO LICENSE file exists in the repo, so the README says the owner decides the outward licence (not invented).
+  - Regression: `comparesMethodsOnReferencePhotos()` in Release at merge-base 71c6111 (worktree) vs HEAD: all 65 COMPARED lines identical (timings excluded).
+- Checks: package tests part 1 `** TEST SUCCEEDED **` (226 total, 223 passed, 0 failed, 3 opt-in skips), `readsDialsOfSyntheticGauges()` `** TEST SUCCEEDED **` (412 s), app build `** BUILD SUCCEEDED **`. No UI change.
+- Files: README.md, Packages/GaugeKit/Tests/GaugeMLXTests/MLXToolCallingModelTests.swift, prd.json, progress.txt
 - **Learnings for future iterations:**
-  - A screenshot found a black title on the black finder although all UI tests passed; `.environment(\.colorScheme)` does not reach the navigation bar, `toolbarColorScheme` does.
-  - `capturePhoto` raises an uncatchable exception without an active connection, so `CameraService` checks for one first.
-  - 重新選擇 goes back to wherever the photo came from (camera or photo library).
-  - The wide-angle camera is used without macro switching, so very small gauges up close may be out of focus; check on a device.
-  - Not tested: rotation of the live preview and of photos, interruptions (phone calls), runtime session errors, iPad.
----
-
-## 2026-12-19 01:20 - US-014
-- Done in an interactive session, not by the loop. US-013 was moved behind US-023 at the user's request, because it needs a real iPhone.
-- Added the analysis screen: the three stages, 取消, failure reasons with 重試, and the 模擬器示範資料 label. Added `DialReading.prepare()`, stage reporting in `GaugeReadingPipeline` and `GaugeAnalysisModel`.
-- **手動校正 is shown but disabled** until US-017, which must enable it in `AnalysisView.failure`. The result is only one line of text (fixed at one decimal) until US-015.
-- Verified: 105 package tests passed, 0 skipped; `readsDialsOfSyntheticGauges()` was NOT run. Simulator and unsigned device builds succeeded. Four UI runs on an iPhone 17 / iOS 27.0 simulator with screenshots: all stages to a result; cancel, then nothing late after 6 s, then a new analysis; error, retry, and needs-calibration; landscape.
-- Files changed: AnalogGaugeReader/{AnalysisView,DialReaders,ContentView,PhotoPreviewView}.swift, Packages/GaugeKit/Sources/GaugeCore/{DialReading,GaugeAnalysisModel,GaugeReadingPipeline}.swift, Packages/GaugeKit/Sources/GaugeMLX/MLXDialReader.swift, Packages/GaugeKit/Tests/GaugeCoreTests/GaugeAnalysisModelTests.swift, prd.json, progress.txt
-- **Learnings for future iterations:**
-  - Landscape screenshots found 取消 off screen; check every new screen in landscape.
-  - The needle tests occupy all CPU cores for over a minute, so a one-minute `.timeLimit` on other tests fails in a full run.
-  - The user changed the app target's deployment target to iOS 26.6 in Xcode (the PRD says 27.0). That edit and `xcschememanagement.plist` are the user's and were left uncommitted.
-  - Not tested: the analysis with the real model on an iPhone (US-024), iPad, large text.
----
-
-## 2026-12-20 - Speed and accuracy of the reading (user request, not a story)
-- Cause of the slowness: Xcode ran a Debug build (51 s for one photo on an M3 Max, 6.8 s in Release), and the model wrote 250-1000 tokens of label positions per photo. On all four usable reference photos those positions were also too poor for a reading.
-- Measured on an M3 Max in Release, with the model warmed up: standard set 68/72 within 5% of the range, 3 not read, median 0.32 s; 48 new images (seed 20261220) 46/48 within 5%, 2 not read, median 0.36 s. None was wrong with high confidence. The slow fallback takes 4-10 s.
-- The standard set is slightly contaminated: two fixes (a lost minus sign; a misread digit) were found on it. The seeded set was looked at only once, afterwards.
-- Reference photos: 86.1 psi (about 85 by eye), 97.3 (about 99), 0.3 (0), 124.2 psi (about 123.5). One screenshot in `reference/` is only 1 pixel high.
-- Verified: 122 package tests passed, 0 skipped, in Release, without `readsDialsOfSyntheticGauges()`; Release builds for device and simulator; two UI runs in the simulator, which uses the stub.
-- **Learnings for future iterations:**
-  - The first Vision text search after installing took 33 s on this Mac and 0.2 s afterwards; hence `TextFinder.warmUp()` at launch.
-  - Two scales on one dial get their units from the ratio of their slopes (`PairedUnits`); the model mixed them up.
-  - The model claims a wrong end of the scale fairly often, so an end is believed only if it lies beyond the needle or the needle is within a quarter step of it.
-  - Scales running over the full circle work near 0, but a needle between the last number and 0 can end in manual calibration.
-  - Not tested: any of this on an iPhone, memory use while preloading, unevenly spaced scales.
----
-
-## 2026-12-21 - Readings that failed on new reference photos (user request, not a story)
-- Scales that go all the way round (dial indicators, 0 at the top): missing numbers between the last and the first are now filled in, and the scale is cut open away from the needle. The unit of such a dial is its division, for example "× 0.01 mm".
-- `NeedleDetector` looks again 1.2 times further out if it is unsure, and accepts that only for the same direction; a needle lying on a number was rejected before.
-- A needle up to 0.6 steps past the last number is read by extrapolation.
-- `GaugeAnalysisModel` logs each result (subsystem `GaugeKit`, category `reading`).
-- Measured on the Mac in Release: all 9 usable reference photos read within 3% of the range of the value read by eye; 48 new images (seed 4242) 46 within 5%, 2 not read, none wrong with high confidence. 124 package tests passed, without `readsDialsOfSyntheticGauges()`. The app builds for iOS; it was not run on an iPhone or in the simulator after this change.
-- **Learnings for future iterations:**
-  - Vision often misses a lone "0" and numbers next to smaller ones ("90" beside "10").
-  - Compare the needle with where the numbers are, not with the fitted angles: they differ by several degrees, and the pipeline uses the former.
----
-
-## 2026-12-21 - US-025
-- The user can choose among six methods; they run in order and every result is shown. Added Qwen3.5-0.8B-4bit and SmolVLM2-500M (both straight from mlx-community) and the Core ML conversions of gaugelens and mv2npp-gauge-pose.
-- Verified: package tests pass (without `readsDialsOfSyntheticGauges()`); all methods ran on 11 reference photos on the Mac; UI tests in a temporary simulator (all methods, selection kept after a restart, none selected, errors, cancel, landscape); device Release build. NOT run on an iPhone.
-- Files changed: scripts/, Packages/GaugeKit/, AnalogGaugeReader/{ReadingMethod,MethodSelection,ComparisonView,ContentView,PhotoPreviewView}.swift (AnalysisView and DialReaders removed), project.pbxproj, prd.json
-- **Learnings for future iterations:**
-  - The vision models read poorly when asked directly; two other prompts were not better.
-  - mv2npp is unstable on small photos: how a 353-pixel photo is enlarged moves its needle between 29 and 59 degrees, in the original ONNX model too.
-  - GaugePose must stay 32-bit: 16 bits moved its points by up to 7 pixels. Its file names the AGPL-3.0 license.
-  - GaugePose must run with `.cpuOnly`: on the iPhone, Core ML on the GPU aborted the whole app (MPSGraph, "MLIR pass manager failed"). The Mac and the simulator do not show this.
-  - The app is 3.3 GB; the App Store limit is 4 GB uncompressed.
+  - In Release Qwen3-VL runs a task list in ~22-95 s, Qwen3.5 in ~4-5 s on the Mac.
+  - The biggest wins left are agent-side, not format: stop Qwen3-VL from re-calling a reader that returned no_reading (and from working on skipped tasks), nudge it to submit when nothing is unfilled, and make Qwen3.5 call a reader before fill (e.g. refuse fill_task_answer for a task whose image was never read).
+  - Swift Testing parameterized tests are awkward to select with -only-testing; for long opt-in measurements, choose models/seeds with env vars instead.
 ---
