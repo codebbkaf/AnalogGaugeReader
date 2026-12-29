@@ -145,8 +145,8 @@
         "Tests pass (Gaugelens package tests)"
       ],
       "priority": 8,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Gaugelens commit 71d0ac8 on ralph/offline-port. Package tests 194 (185 passed, 9 skipped = existing opt-in reports), app build OK. LiveGaugeVote not ported (depends on this repo's MethodOutcome; US-010 maps Gaugelens A/B)."
     },
     {
       "id": "US-009",
