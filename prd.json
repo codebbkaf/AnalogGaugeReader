@@ -40,8 +40,8 @@
         "Tests pass"
       ],
       "priority": 2,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "未替換 (2026-12-30): fine-tuned candidate run-ft/best.pt (12k train_ft seed 11 instead of the old 20k, 8 epochs, lr 2e-4) reached old val 98.56% / val_lcd 96.14% char accuracy, but task photos 10/14 (< 11; sevenseg-06 -0.4 -> -0.86) and reference photos 0/4 exact, so ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage is the OLD model. Details in progress.txt."
     },
     {
       "id": "US-003",

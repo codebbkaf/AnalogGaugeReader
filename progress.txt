@@ -55,6 +55,7 @@ Started: 2026-12-30
 - `reference/` (git-ignored, user's photos, unknown licence) may be READ for validation only: never train on it, never copy it or images derived from it into any repo, never upload it. `reference/digital_seven_segment/` = 4 HEIC photos of a Mitutoyo indicator, true value `-0.02365` for all four.
 - Seven-segment baseline before this run (2026-12-30): the 4 Mitutoyo photos give `5`, `5`, `` and `` with `SevenSegmentReader` (0/4 exact). A probe showed that tuning the reader's search (zoom-out, multi-scale voting) does NOT fix them: the model itself misses the first 0, reads 3 as 7, misses the thin minus and finds false dots. Do not change the reader's search; fine-tune the model.
 - Gaugelens' needle pipeline is ahead of this repo's (limit arrows, setpoint hands, A/B candidates, recognition trace, `NeedleStripe`, `locatePivot`): when porting, never overwrite Gaugelens needle files with this repo's versions. Gaugelens' `Package.swift` must keep NO external dependencies (the target machine is offline).
+- Seven-segment fine-tuning: `train.py --init <our own .pt> --train-split X --val-split val val_lcd` (weights only, fresh schedule; best = mean char accuracy over the val splits); `--eval-only --checkpoint X --val-split ...` evaluates any checkpoint. Measure a candidate Core ML model in Swift WITHOUT replacing the app's model: export to /tmp, then `TEST_RUNNER_SEVENSEG_MODEL=/tmp/x/SevenSegmentDetector.mlpackage TEST_RUNNER_SEVENSEG_MEASURE=1` with `-only-testing:` `measuresTaskPhotos()` and `measuresReferencePhotos()` (~1 min). The app's seven-segment model is still the ORIGINAL one (US-002 did not replace it).
 - `scripts/ralph/ralph.sh` archives when `scripts/ralph/.last-branch` differs from prd.json's branchName; it was set to this run's branch by hand after archiving, so it will not archive again.
 ---
 
@@ -70,4 +71,39 @@ Started: 2026-12-30
   - To add a style to generate.py without changing old output, pick it with its own stream `default_rng([seed, index, LCD_THIN_STREAM])` and draw with `[seed, index, LCD_THIN_STREAM, 1]`; never take numbers from the main `[seed, index]` stream.
   - `cv2.putText` only draws on uint8 images: use `put_text` (uint8 mask of the text rectangle, then blend).
   - Moire only survives the 640->320 shrink with INTER_LINEAR; INTER_AREA averages it away.
+---
+
+## 2026-12-30 02:00-02:35 - US-002
+- RESULT: 未替換. The fine-tuned model is much better on synthetic lcd_thin displays but fails two of the three gates (task photos 10/14 < 11, reference photos 0/4), so `ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage` is unchanged (old model).
+- `scripts/sevenseg/train.py`: `--init <checkpoint>` (model weights only; optimizer, epoch, log and the warm-up+cosine schedule start fresh; only `TrainingData/sevenseg/run/best.pt` was loaded), `--train-split`, `--val-split` (several; best checkpoint = highest MEAN char accuracy), `--eval-only --checkpoint`. log.json records train_split/val_splits/init and per-val metrics.
+- Data: NEW train split `train_ft` 12,000 images (`--seed 11 --lcd-thin 0.35`), used INSTEAD of the old 20k (the old styles are 65 % of it); separate lcd_thin val split `val_lcd` 1,000 images (`--seed 12 --lcd-thin 1`, all lcd_thin). Both git-ignored under TrainingData/sevenseg/.
+- Fine-tune: `--epochs 8 --lr 2e-4 --seed 17 --max-minutes 6` into `TrainingData/sevenseg/run-ft/` (run/ untouched), two pieces (epochs 0-6, then 7). Best = epoch 7 (the last).
+- Time: data 2 min 37 s (02:01:18-02:03:55), training 7.6 min (log.json train_seconds 455 s, ~56 s/epoch) plus JPEG cache decoding; wall clock data+training 02:01:18-02:12:09 = 10 min 51 s (under the 30-40 min target, well under the 60 min limit).
+- Before (run/best.pt) vs after (run-ft/best.pt), PyTorch, threshold 0.3:
+
+  | Set | Metric | Before | After |
+  | --- | --- | --- | --- |
+  | old synthetic val (2,000, seed 2) | char accuracy | 98.47 % | 98.56 % |
+  | | dot recall | 97.49 % | 98.12 % |
+  | | minus recall | 99.56 % | 99.85 % |
+  | | image exact | 96.05 % | 96.50 % |
+  | lcd_thin val (1,000, seed 12) | char accuracy | 62.66 % | 96.14 % |
+  | | dot recall | 93.58 % | 97.74 % |
+  | | minus recall | 92.80 % | 100.00 % |
+  | | image exact | 22.6 % | 91.7 % |
+  | 14 task photos (SevenSegmentMeasurementTests, Debug) | exact | 11 / 14 | 10 / 14 |
+  | 4 reference/digital_seven_segment photos | exactly `-0.02365` | 0 / 4 | 0 / 4 |
+
+- Task photos, before -> after (expected): 01 22.9 -> 22.9 OK; 02 23.6 -> 23.6 OK; 03 13.4 -> 13.4 OK; 04 16.0 -> 16.0 OK; 05 30.8 -> 30.8 OK; 06 (-0.4) -0.4 OK -> -0.86 WRONG; 07 (0.0) 66. -> 8.06 both wrong; 08 (-12345678) 12345678. -> 12345678. both wrong; 09 12345678. -> 12345678. OK; 10 (-1.234567 -89) 232.45267 -> 23.4567 both wrong; 11 26.2 OK both; 12 40 OK both; 13 13 OK both; 14 16.5 OK both. Confidences generally lower after (e.g. 0.97 -> 0.82).
+- Reference photos (whole `SevenSegmentReader` reading), before -> after: IMG_5688 `5` -> `-0`; IMG_5689 (nothing) -> `5`; IMG_5690 `5` -> (nothing); IMG_5691 (nothing) -> `66`. 0/4 both. The 4 photos were never in any training data and were looked at only for this one final comparison (no settings were chosen from them; I did not retrain after seeing them).
+- Core ML: `export_coreml.py --checkpoint run-ft/best.pt --out /tmp/sevenseg-ft/SevenSegmentDetector.mlpackage --check-images val/images --check-count 50`: 5.21 MB, same detections on 50/50, max score diff 0.0039, centre 0.00 px, size 0.03 px -> "agree". Extra check on val_lcd/images: same detections on 50/50, centre 0.00 px, size 0.03 px, but max score diff 0.055 > the script's 0.05 limit -> "MISMATCH" (float16 score noise only; detections identical). The candidate stays in /tmp and run-ft/ (git-ignored); it was NOT copied to ModelAssets.
+- Gates: old val char accuracy >= 98 % PASS (98.56 %); task photos >= 11/14 FAIL (10); reference photos > 0 FAIL (0). -> 未替換.
+- SevenSegmentReader unchanged. `SevenSegmentMeasurementTests`: new `TEST_RUNNER_SEVENSEG_MODEL` override and new opt-in `measuresReferencePhotos()` (reports only, skips if the folder is missing).
+- Typecheck (app build) passes. Package tests: part 1 (skip readsDialsOfSyntheticGauges) 590 passed, 0 failed, 4 skipped (opt-in measurements); part 2 (readsDialsOfSyntheticGauges) ** TEST SUCCEEDED **.
+- Files: scripts/sevenseg/train.py, scripts/sevenseg/README.md, Packages/GaugeKit/Tests/GaugeCoreTests/SevenSegmentMeasurementTests.swift, prd.json, progress.txt.
+- **Learnings for future iterations:**
+  - Synthetic lcd_thin accuracy (62 % -> 96 %) did NOT carry over to the real Mitutoyo photos: the generator's lcd_thin is still not close enough to them (US-001 noted the photos have whole-image orange tint and much stronger coloured moire, and a nearly invisible dot), and/or the reader's search (tiles, clusters, close-up) picks the wrong region on them. Answering the PRD's open question (more photos of other values, some used for training) is the user's decision.
+  - Fine-tuning on a 12k mix (35 % lcd_thin) cost task photo sevenseg-06 (-0.4 -> -0.86) and lowered confidences on the task photos, even though the old synthetic val went UP. The synthetic val does not guard the real photos.
+  - US-006 must NOT say the model is the fine-tuned version (it was not replaced). US-008 ports the ORIGINAL committed mlpackage.
+  - xcodebuild output: grep with `^\*\* TEST` (a loose `failed` pattern matches log noise and `head` can cut the verdict); or read the newest xcresult with `xcresulttool get test-results summary`.
 ---

@@ -6,7 +6,13 @@ Usage (see README.md):
 
 Training resumes from <out>/last.pt, so it can be run in several pieces (--max-minutes stops it
 cleanly after the current epoch). The wall time of every piece is added up in <out>/log.json.
-Evaluate only: train.py ... --eval-only (prints the validation metrics of <out>/best.pt).
+Evaluate only: train.py ... --eval-only (prints the validation metrics of <out>/best.pt, or of
+--checkpoint).
+
+Fine-tuning (US-002): --init <checkpoint> loads only the model weights of one of OUR OWN checkpoints
+(TrainingData/sevenseg/run/best.pt); optimizer, epoch and log start fresh, so the warm-up + cosine
+schedule starts again at --lr. --train-split / --val-split pick the sub folders of --data (several
+val splits may be given; the best checkpoint is the one with the highest MEAN character accuracy).
 """
 
 import argparse
@@ -195,22 +201,30 @@ def main():
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--max-minutes", type=float, default=0, help="stop after the epoch that passes this (0 = no limit)")
     ap.add_argument("--eval-only", action="store_true")
+    ap.add_argument("--checkpoint", help="with --eval-only: checkpoint to evaluate (default <out>/best.pt)")
+    ap.add_argument("--init", help="start from the model weights of this checkpoint (no optimizer, no epoch)")
+    ap.add_argument("--train-split", default="train")
+    ap.add_argument("--val-split", nargs="+", default=["val"])
     ap.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
     device = torch.device(args.device)
-    _, train_images, train_labels = load_split(os.path.join(args.data, "train"))
-    _, val_images, val_labels = load_split(os.path.join(args.data, "val"))
+    vals = {name: load_split(os.path.join(args.data, name))[1:] for name in args.val_split}
 
     net = SevenSegmentNet().to(device)
     print("parameters:", parameter_count(net), flush=True)
 
     if args.eval_only:
-        net.load_state_dict(torch.load(os.path.join(args.out, "best.pt"), map_location=device, weights_only=False)["model"])
-        for t in (0.2, 0.3, 0.4):
-            print(json.dumps(evaluate(net, val_images, val_labels, device, threshold=t)))
+        path = args.checkpoint or os.path.join(args.out, "best.pt")
+        net.load_state_dict(torch.load(path, map_location=device, weights_only=False)["model"])
+        print("checkpoint:", path, flush=True)
+        for name, (val_images, val_labels) in vals.items():
+            for t in (0.2, 0.3, 0.4):
+                print(name, json.dumps(evaluate(net, val_images, val_labels, device, threshold=t)), flush=True)
         return
+
+    _, train_images, train_labels = load_split(os.path.join(args.data, args.train_split))
 
     opt = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=1e-4)
     steps_per_epoch = len(train_images) // args.batch
@@ -223,7 +237,8 @@ def main():
         return args.lr * 0.5 * (1 + math.cos(math.pi * (step - warmup) / max(total_steps - warmup, 1)))
 
     start_epoch = 0
-    log = {"seed": args.seed, "epochs": args.epochs, "batch": args.batch, "lr": args.lr, "train_seconds": 0.0, "history": []}
+    log = {"seed": args.seed, "epochs": args.epochs, "batch": args.batch, "lr": args.lr, "train_seconds": 0.0, "history": [],
+           "train_split": args.train_split, "val_splits": args.val_split, "init": args.init}
     best = -1.0
     last = os.path.join(args.out, "last.pt")
     if os.path.exists(last):
@@ -234,6 +249,9 @@ def main():
         log = ck["log"]
         best = ck["best"]
         print(f"resumed at epoch {start_epoch}", flush=True)
+    elif args.init:
+        net.load_state_dict(torch.load(args.init, map_location=device, weights_only=False)["model"])
+        print(f"initialised from the model weights of {args.init}", flush=True)
 
     t_session = time.time()
     for epoch in range(start_epoch, args.epochs):
@@ -261,16 +279,19 @@ def main():
             sums += parts
             if i % 200 == 0:
                 print(f"epoch {epoch} step {i}/{steps_per_epoch} heat {parts[0]:.3f} off {parts[1]:.3f} wh {parts[2]:.3f}", flush=True)
-        metrics = evaluate(net, val_images, val_labels, device)
+        all_metrics = {name: evaluate(net, vi, vl, device) for name, (vi, vl) in vals.items()}
+        metrics = all_metrics[args.val_split[0]]
         dt = time.time() - t0
         log["train_seconds"] += dt
         entry = {"epoch": epoch, "seconds": round(dt, 1), "loss": (sums / steps_per_epoch).round(4).tolist(), **{k: v for k, v in metrics.items() if k != "per_class_recall"}}
+        if len(vals) > 1:
+            entry["val"] = {name: {k: v for k, v in m.items() if k != "per_class_recall"} for name, m in all_metrics.items()}
         log["history"].append(entry)
         print(json.dumps(entry), flush=True)
-        score = metrics["char_accuracy"]
+        score = float(np.mean([m["char_accuracy"] for m in all_metrics.values()]))
         if score > best:
             best = score
-            torch.save({"model": net.state_dict(), "epoch": epoch, "metrics": metrics}, os.path.join(args.out, "best.pt"))
+            torch.save({"model": net.state_dict(), "epoch": epoch, "metrics": all_metrics}, os.path.join(args.out, "best.pt"))
         torch.save({"model": net.state_dict(), "opt": opt.state_dict(), "epoch": epoch, "log": log, "best": best}, last + ".tmp")
         os.replace(last + ".tmp", last)
         with open(os.path.join(args.out, "log.json"), "w") as f:
@@ -278,7 +299,7 @@ def main():
         if args.max_minutes and time.time() - t_session > args.max_minutes * 60:
             print(f"stopping after epoch {epoch} (time limit); run again to resume", flush=True)
             return
-    print(f"done; total training time {log['train_seconds'] / 60:.1f} min, best char accuracy {best:.4f}", flush=True)
+    print(f"done; total training time {log['train_seconds'] / 60:.1f} min, best (mean) char accuracy {best:.4f}", flush=True)
 
 
 if __name__ == "__main__":

@@ -62,6 +62,21 @@ cd scripts/sevenseg
   generator before this style existed; the 20k/2k sets above were made that way (their meta.json has
   no `lcd_thin` key, which counts as 0). Check: `generate.py --split lcd_thin_preview --count 20
   --seed 5 --lcd-thin 1`, then `preview.py`.
+- **Fine-tuning** (US-002): `--init <checkpoint>` loads only the model weights of one of our own
+  checkpoints (never a downloaded `.pt`); optimizer, epoch and log start fresh. `--train-split` and
+  `--val-split` (several allowed; best = highest mean character accuracy) pick sub folders of
+  `--data`; `--eval-only --checkpoint X` evaluates any checkpoint on every `--val-split`. The run
+  tried on 2026-12-30 (NOT shipped, see progress.txt):
+  ```sh
+  .venv/bin/python generate.py --split train_ft --count 12000 --seed 11 --lcd-thin 0.35
+  .venv/bin/python generate.py --split val_lcd --count 1000 --seed 12 --lcd-thin 1
+  .venv/bin/python train.py --data ../../TrainingData/sevenseg --out ../../TrainingData/sevenseg/run-ft \
+      --init ../../TrainingData/sevenseg/run/best.pt --train-split train_ft --val-split val val_lcd \
+      --epochs 8 --lr 2e-4 --seed 17 --max-minutes 6
+  ```
+  Measure a candidate in Swift before replacing the app's model with
+  `TEST_RUNNER_SEVENSEG_MODEL=/tmp/x/SevenSegmentDetector.mlpackage TEST_RUNNER_SEVENSEG_MEASURE=1`
+  (`measuresTaskPhotos`, `measuresReferencePhotos`).
 - **Seed 7**: it fixes the batch order and augmentation per epoch. MPS is not bit-for-bit
   deterministic, so a rerun gives close numbers, not identical weights.
 - AdamW, lr 2e-3 (1 warm-up epoch, then cosine to 0), weight decay 1e-4, batch 64, 36 epochs.
