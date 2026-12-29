@@ -77,8 +77,8 @@
         "Verify in simulator: screenshot via the /tmp UI-test driver pattern in progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 4,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "LiveRecognitionView + LiveRecognitionModel + LiveRecognizer (app), LatestFrame/FrameReceiver/TestFrameSource in LiveFrames.swift; CameraService(frames:) adds an AVCaptureVideoDataOutput only for live mode (photo path unchanged, CameraService() default). Simulator (scratch copy with a temporary seven-segment entry, UI-test driver): ranking/stats update, 停止 freezes counts and shows full tappable ranking, 已選擇：26（25 票）, 重新開始 clears votes, home button stops reading with the interrupted note, refused permission shows 前往設定. NOT observable in the simulator: the real camera frames (orientation mapping from the capture angle) and photo capture on a device — needs a manual device check. No home entry yet: US-005/US-006 add the buttons and recognizers."
     },
     {
       "id": "US-005",
