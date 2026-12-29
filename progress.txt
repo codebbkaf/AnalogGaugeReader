@@ -164,3 +164,14 @@ Started: 2026-12-30
   - Two home buttons are both labelled 「即時辨識」; the seven-segment one has accessibility label 「七段顯示器：即時辨識」, so UI drivers should use that (the gauge one is `app.buttons["即時辨識"].firstMatch`).
   - `simctl` needs `DEVELOPER_DIR=/Applications/Xcode_27_1.app/Contents/Developer` exported too, or xcrun cannot find it.
 ---
+
+## 2026-12-30 03:05-03:25 - US-007
+- README.md section 1 (seven-segment model): new 「微調嘗試：Mitutoyo 式 LCD（結果：未替換）」 block: lcd_thin style, the generate/train commands with seeds (train_ft seed 11, val_lcd seed 12, train seed 17), time (data 2 min 37 s, training 7.6 min, total 10 min 51 s), the US-002 before/after table incl. the 4 reference photos (stated: validation only, never trained on, not in the repo), gates and that the model was NOT replaced.
+- README.md section 6 renamed 「即時辨識」 and rewritten for both modes: flow diagram, background stop, voting/grouping/ranking rules of LiveVoteTally, 互相檢查, simulator test frame source (gauge-01/02, sevenseg-06) with the observed results, model table now also has the seven-segment model (2,580,440, original model). Intro bullet mentions seven-segment live mode.
+- Verified: app typecheck ** BUILD SUCCEEDED **. Package tests in two parts: (1) skip readsDialsOfSyntheticGauges: ** TEST SUCCEEDED **, xcresult 258 tests, 254 passed, 0 failed, 4 skipped (opt-in measurements); bundles GaugeCore 187, GaugeMLX 35, GaugeMCP 23, GaugeFixtures 13; 5 min 20 s. (2) only readsDialsOfSyntheticGauges: ** TEST SUCCEEDED **, 416 s.
+- reference/ check: `git ls-files reference` = 0 files, reference/ is git-ignored (.gitignore:15); `git diff --name-only --diff-filter=A ralph/sevenseg-mcp-agent..HEAD` adds no image files in this run.
+- Files: README.md, prd.json, progress.txt
+- **Learnings for future iterations:**
+  - xcresult `totalTestCount` counts each Swift Testing test function once (258 now); the "590" in US-002 was a different count (probably parameterized cases). Compare per-bundle counts from `xcresulttool get test-results tests` ("Test run with N tests" lines in the log) instead.
+  - To check "no photos added", diff against this run's base branch `ralph/sevenseg-mcp-agent`, not `main` (main is older and the earlier run added the SimulationImages).
+---

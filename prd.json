@@ -127,8 +127,8 @@
         "Tests pass"
       ],
       "priority": 7,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Done 2026-12-30. README section 1: lcd_thin + fine-tune commands/seeds/time + before/after table (4 Mitutoyo photos validation only) + 未替換; section 6 rewritten as 「即時辨識」 (flow, voting/grouping rules, models + parameter counts incl. seven-segment, simulator test frames). App build ** BUILD SUCCEEDED **; package tests part 1: 254 passed, 0 failed, 4 skipped (GaugeCore 187, GaugeMLX 35, GaugeMCP 23, GaugeFixtures 13); part 2 readsDialsOfSyntheticGauges ** TEST SUCCEEDED **. No reference/ files tracked; no images added in this run."
     },
     {
       "id": "US-008",
