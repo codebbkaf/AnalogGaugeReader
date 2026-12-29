@@ -177,8 +177,8 @@
         "Verify in simulator: screenshot via the /tmp UI-test driver pattern in the Gaugelens progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 10,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Gaugelens commit bcd367e. Simulator: 4 live runs passed (gaugelens/mv2npp/互相檢查/七段), screenshots in /tmp/glr-us010-drive/shots. Real camera frames on a device not verified (no camera in simulator)."
     },
     {
       "id": "US-011",
