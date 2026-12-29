@@ -305,6 +305,39 @@ private func wellBehavedStep(_ messages: [AgentMessage]) -> ModelResponse {
         await server.stop()
     }
 
+    @Test func aRepeatedCallIsAnsweredWithoutTheToolAndEventuallySkipped() async throws {
+        let (server, client) = try await connect()
+        let model = ScriptedModel { messages in
+            let list = tasks(in: messages)
+            guard let first = list.first else {
+                return ModelResponse(toolCalls: [AgentToolCall(name: "get_today_tasks")])
+            }
+            // Reads the first photo again and again, as Qwen3.5 0.8B did.
+            let reads = messages.filter { $0.role == .assistant && !$0.toolCalls.isEmpty }.count - 1
+            if reads < 5 {
+                return ModelResponse(toolCalls: [
+                    AgentToolCall(
+                        name: readingTool(for: first.imageID), argumentsJSON: json(["image_id": first.imageID]))
+                ])
+            }
+            return ModelResponse(toolCalls: [AgentToolCall(name: "submit_task_list")])
+        }
+        let log = EventLog()
+        let outcome = await TaskAgent(model: model, client: client).run { log.append($0) }
+
+        let sheet = try #require(await server.taskSheet)
+        let first = try #require(sheet.list.tasks.first)
+        let received = await model.received
+        // The second read is answered with the first one's result and a hint to fill the task.
+        let repeated = try #require(received[3].last)
+        #expect(repeated.role == .tool && repeated.content.contains("和上一次完全一樣"))
+        #expect(repeated.content.contains("fill_task_answer(task_id: \"\(first.taskID)\""))
+        // Repeats 2 to 4 are three failures in a row, so the task is skipped.
+        #expect(outcome.skippedTaskIDs == [first.taskID])
+        #expect(outcome.reason == .submitted)
+        await server.stop()
+    }
+
     @Test func reportsUnknownToolsAndPlainTextToTheModel() async throws {
         let (server, client) = try await connect()
         let model = ScriptedModel { messages in
