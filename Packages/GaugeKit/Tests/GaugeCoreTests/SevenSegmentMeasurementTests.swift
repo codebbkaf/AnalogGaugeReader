@@ -7,8 +7,9 @@ import Testing
 
 /// Accuracy and speed of `SevenSegmentReader` with the real model. Opt-in, because it takes
 /// minutes: `TEST_RUNNER_SEVENSEG_MEASURE=1` (add `TEST_RUNNER_SEVENSEG_REPORT=/tmp/x.txt` to save
-/// the report, `TEST_RUNNER_SEVENSEG_SYNTHETIC_COUNT=n` for fewer synthetic images). Measure
-/// speed only in Release.
+/// the report, `TEST_RUNNER_SEVENSEG_SYNTHETIC_COUNT=n` for fewer synthetic images,
+/// `TEST_RUNNER_SEVENSEG_MODEL=/path/X.mlpackage` to measure another model than the committed one,
+/// e.g. a fine-tuned candidate before it replaces it). Measure speed only in Release.
 @Suite(.serialized) struct SevenSegmentMeasurementTests {
     private static let environment = ProcessInfo.processInfo.environment
     private static let isEnabled = environment["SEVENSEG_MEASURE"] != nil
@@ -16,7 +17,8 @@ import Testing
         .appending(path: "../../../..").standardized
 
     private static func makeReader() async throws -> (SevenSegmentReader, SevenSegmentDetector) {
-        let package = root.appending(path: "ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage")
+        let package = environment["SEVENSEG_MODEL"].map { URL(filePath: $0) }
+            ?? root.appending(path: "ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage")
         let detector = SevenSegmentDetector(modelURL: try await MLModel.compileModel(at: package))
         try await detector.prepare()
         return (SevenSegmentReader(detector: detector), detector)
@@ -67,6 +69,34 @@ import Testing
         #if !DEBUG
         #expect(times.reduce(0, +) / Double(times.count) <= 0.2)
         #endif
+    }
+
+    /// The user's Mitutoyo photos in the git-ignored `reference/digital_seven_segment/` (validation
+    /// only, never training data), if present: every photo shows `-0.02365`. Reports the whole
+    /// reading (all lines) and the main line; asserts nothing, because the photos are optional.
+    @Test(.enabled(if: isEnabled)) func measuresReferencePhotos() async throws {
+        let folder = Self.root.appending(path: "reference/digital_seven_segment")
+        let files = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { !$0.hasPrefix(".") }.sorted()
+        guard !files.isEmpty else {
+            Self.report(["no reference photos at \(folder.path)"], name: "reference")
+            return
+        }
+        let (reader, detector) = try await Self.makeReader()
+        var lines: [String] = []
+        var exact = 0
+        for file in files {
+            let reading = try await reader.read(photo: try Data(contentsOf: folder.appending(path: file)))
+            let main = reading.mainLineIndex.map { reading.lines[$0].text } ?? ""
+            if reading.text == "-0.02365" { exact += 1 }
+            lines.append(String(
+                format: "%@  read %@  main line %@  confidence %.2f  %@", file,
+                reading.text.isEmpty ? "(nothing)" : reading.text.replacingOccurrences(of: "\n", with: " / "),
+                main.isEmpty ? "(nothing)" : main, reading.confidence, reading.text == "-0.02365" ? "OK" : "WRONG"))
+        }
+        await detector.unload()
+        lines.append("exactly -0.02365: \(exact) / \(files.count)")
+        Self.report(lines, name: "reference")
     }
 
     /// The synthetic validation set (`TrainingData/sevenseg/val`, made by `generate.py`), if present.

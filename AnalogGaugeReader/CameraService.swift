@@ -21,9 +21,18 @@ actor CameraService {
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     private let output = AVCapturePhotoOutput()
+    /// Only for the live reading; such a session takes no photos.
+    private let frameReceiver: FrameReceiver?
+    private let frameQueue = DispatchQueue(label: "CameraService.frames")
     private var camera: AVCaptureDevice?
     /// Kept until the capture ends.
     private var receiver: PhotoReceiver?
+
+    /// - Parameter frames: When given, the session streams video frames into it
+    ///   (`AVCaptureVideoDataOutput`) instead of taking photos.
+    init(frames: LatestFrame? = nil) {
+        frameReceiver = frames.map(FrameReceiver.init)
+    }
 
     /// Returns the camera in use, so the preview can follow its rotation.
     func start() throws -> AVCaptureDevice {
@@ -63,6 +72,10 @@ actor CameraService {
         let input = try AVCaptureDeviceInput(device: camera)
         session.beginConfiguration()
         defer { session.commitConfiguration() }
+        if let frameReceiver {
+            try configureFrames(input, receiver: frameReceiver)
+            return camera
+        }
         session.sessionPreset = .photo
         guard session.canAddInput(input) else { throw Failure.cannotStart }
         session.addInput(input)
@@ -72,6 +85,24 @@ actor CameraService {
         }
         session.addOutput(output)
         return camera
+    }
+
+    private func configureFrames(_ input: AVCaptureDeviceInput, receiver: FrameReceiver) throws {
+        // Enough pixels for small scale numbers, without the cost of full photo frames.
+        session.sessionPreset = session.canSetSessionPreset(.hd1920x1080) ? .hd1920x1080 : .high
+        guard session.canAddInput(input) else { throw Failure.cannotStart }
+        session.addInput(input)
+        let frames = AVCaptureVideoDataOutput()
+        frames.alwaysDiscardsLateVideoFrames = true
+        frames.videoSettings = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ]
+        frames.setSampleBufferDelegate(receiver, queue: frameQueue)
+        guard session.canAddOutput(frames) else {
+            session.removeInput(input)
+            throw Failure.cannotStart
+        }
+        session.addOutput(frames)
     }
 }
 

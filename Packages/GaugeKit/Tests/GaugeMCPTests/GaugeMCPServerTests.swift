@@ -267,8 +267,11 @@ private func json(of result: CallTool.Result) throws -> [String: Any] {
         // gaugelens finds no needle on gauge-11, so the default falls back to mv2npp.
         let fallback = try await read("gauge-11", nil)
         #expect(fallback["status"] as? String == "value" && fallback["method"] as? String == "mv2npp")
+        // mv2npp's pivot and scale points read gauge-01 (20.5 bar, tolerance 1).
+        let pivot = try await read("gauge-01", "mv2npp")
+        #expect(abs((pivot["value"] as? Double ?? .infinity) - 20.5) <= 1)
         // No dial found: a normal result with an explanation, not a tool error.
-        let none = try await read("gauge-01", "mv2npp")
+        let none = try await read("gauge-04", "mv2npp")
         #expect(none["status"] as? String == "no_reading" && none["value"] == nil)
         #expect((none["explanation"] as? String)?.isEmpty == false)
         await client.disconnect()

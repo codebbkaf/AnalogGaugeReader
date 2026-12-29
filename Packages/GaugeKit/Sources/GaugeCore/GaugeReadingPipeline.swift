@@ -141,9 +141,10 @@ public struct GaugeReadingPipeline: Sendable {
         calibration.marks = fit.marks
         calibration.gapAngle = fit.gapAngle
 
-        guard let needle, needle.confidence >= minimumNeedle else {
+        guard var needle, needle.confidence >= minimumNeedle else {
             return partial(.needleNotFound)
         }
+        if let better = Self.outerNeedle(in: image, needle, calibration) { needle = better }
         let reading = try calibration.reading(atAngle: needle.angle)
         // The nearest mark is the end of the scale only if no printed number lies beyond it.
         if reading.isOutOfRange, !dial.isEndOfScale(reading.value) {
@@ -155,6 +156,36 @@ public struct GaugeReadingPipeline: Sendable {
                 needle: needle.confidence, marks: fit.marks.count, agreement: agreement,
                 deviation: fit.deviation),
             calibration: calibration, needle: needle, dial: dial))
+    }
+
+    /// A model that saw the pivot was trained on renders of ordinary dials. A thin pointer that
+    /// shows only near the scale, beside flags of the same colour, often fools it about the tip,
+    /// so look for the pointer along the scale.
+    private static func outerNeedle(
+        in image: CGImage, _ needle: NeedleDetection, _ calibration: GaugeCalibration
+    ) -> NeedleDetection? {
+        let marks = calibration.marks.sorted { $0.value < $1.value }
+        guard needle.pivot != nil, let low = marks.first, let high = marks.last,
+              high.value > low.value, let pixels = GaugeImage(image)
+        else { return nil }
+        let sweep = (start: low.angle, length: GaugeAngle.normalized(high.angle - low.angle))
+        // An unread number at either end, such as a 0 hidden by glare, may be where the needle
+        // is: two divisions beyond, at most as far as the gap allows.
+        let division = zip(marks, marks.dropFirst())
+            .map { GaugeAngle.normalized($1.angle - $0.angle) }.min() ?? 0
+        let margin = min(max(5, 2.2 * division), (360 - sweep.length) / 2 - 1)
+        guard margin > 0, var better = NeedleDetector().outerNeedle(
+            in: pixels, center: calibration.center, radius: calibration.radius, sweep: sweep,
+            margin: margin, unlessNear: needle.angle)
+        else { return nil }
+        // Agreeing with the model only makes it more certain.
+        if abs((better.angle - needle.angle).remainder(dividingBy: 360)) <= 12 {
+            better.confidence = max(better.confidence, needle.confidence)
+        }
+        better.pivot = needle.pivot
+        better.tip = needle.tip
+        better.scalePoints = needle.scalePoints
+        return better
     }
 
     private func findNeedle(

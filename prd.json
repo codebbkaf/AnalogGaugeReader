@@ -1,226 +1,217 @@
 {
   "project": "AnalogGaugeReader",
-  "branchName": "ralph/sevenseg-mcp-agent",
-  "description": "七段顯示器辨識（自訓練 Core ML）、App 內 MCP server、以及 Qwen3-VL 2B / Qwen3.5 0.8B 透過 MCP 自動完成隨機今日任務單的展示。Spec: tasks/prd-sevenseg-mcp-agent.md. Commands and patterns: see Codebase Patterns in progress.txt (export DEVELOPER_DIR=/Applications/Xcode_27_1.app/Contents/Developer; typecheck with the app xcodebuild build; package tests with scheme GaugeKit-Package). UI stories are verified by simulator screenshots instead of dev-browser.",
+  "branchName": "ralph/sevenseg-finetune-live",
+  "description": "七段模型微調（Mitutoyo 式 LCD）、儀表與七段顯示器的即時辨識模式，以及把七段與即時辨識移植到 AnalogGaugeReader_Gaugelens（含三個 Core ML 模型，離線開發用）並合併 main 推上 GitHub。Spec: tasks/prd-sevenseg-finetune-live-port.md",
   "userStories": [
     {
       "id": "US-001",
-      "title": "下載任務用的照片，標上答案與出處",
-      "description": "As a 展示者, I want 一批真實照片當任務題目, so that 模擬看起來像真實工作。",
+      "title": "擴充 generate.py，加入 Mitutoyo 式 LCD",
+      "description": "As a 開發者, I want 合成資料包含細斜體、偏黃、有摩爾紋的 LCD, so that 模型能學會讀這類顯示器。",
       "acceptanceCriteria": [
-        "Download from Wikimedia Commons or similar; only Public Domain, CC0, CC BY, CC BY-SA (no NC, no ND)",
-        "At least 12 analog gauges, 12 seven-segment displays (>=3 with a decimal point, >=2 with a minus sign), 8 Excel-style charts or tables with visible numbers",
-        "If fewer than 8 suitable licensed charts/tables exist, make the rest once as static PNGs by a script (not at runtime), source '合成', and note it in progress.txt",
-        "Resize to longer side <= 1600 px; put in AnalogGaugeReader/SimulationImages/ and add to the app's Resources",
-        "SimulationImages/catalog.json per image: id, file, kind (gauge|sevenSegment|chart), answers (value+unit, or label->value pairs for charts), sourceURL, author, license, verified:false",
-        "A test loads catalog.json and checks every file exists, all fields are present and the licence is allowed",
-        "Do not copy anything from reference/ (unknown licence)",
-        "Typecheck passes",
-        "Tests pass"
+        "scripts/sevenseg/generate.py gets a new display style (e.g. `lcd_thin`) whose share is a command-line option (default about 35%; the other styles unchanged)",
+        "lcd_thin: thin italic segments (stroke 5-9% of digit height, slant 6-14°) with clear gaps between neighbouring segments",
+        "lcd_thin: yellowish or greenish-grey LCD background with dark digits, inside a dark round or rounded case; the display fills only part of the case",
+        "lcd_thin: a leading minus that is a thin long bar (0.8-1.2 x digit width, same stroke as the segments) at mid height; decimal point drawn low between two digits and labelled there; no other dot-like marks drawn",
+        "lcd_thin: sometimes a small unit text (e.g. `in`, `mm`) or a small bar to the right that is NOT labelled, so the model learns to ignore it",
+        "Blur (gaussian or motion) and moiré (fine sine stripes or halftone dots, then rescaled) each with about 30% probability; display width 30-100% of the canvas (including filling it)",
+        "Old output unchanged: with the lcd_thin share set to 0 and the same arguments, the first 20 images are byte-identical to before the change (hash comparison written to progress.txt)",
+        "20 lcd_thin previews with boxes (preview.py) checked by eye; compared by eye with the 4 photos in reference/digital_seven_segment (look only, copy no pixels); conclusion in progress.txt",
+        "Previews and data stay in git-ignored TrainingData/",
+        "Typecheck passes"
       ],
       "priority": 1,
       "passes": true,
-      "notes": "36 images (13 gauge, 14 seven-seg incl. 3 with minus, 9 charts of which 2 synthetic '合成'). Answers verified:false, need human confirmation."
+      "notes": "Done 2026-12-30: --lcd-thin option (default 0.35); share 0 gives byte-identical first 20 images (hash 2c0f2ca...). Previews in TrainingData/sevenseg/lcd_thin_preview/boxes."
     },
     {
       "id": "US-002",
-      "title": "產生七段顯示器合成訓練資料",
-      "description": "As a 開發者, I want 大量帶標註的七段顯示器合成圖, so that 可以訓練偵測模型。",
+      "title": "從 best.pt 微調七段模型，驗證後才換掉 App 的模型",
+      "description": "As a 使用者, I want 七段模型讀得出 Mitutoyo 量表, so that 這類照片也能辨識。",
       "acceptanceCriteria": [
-        "scripts/sevenseg/generate.py draws seven-segment glyphs procedurally (no font files); 12 classes: 0-9, '.', '-'",
-        "Randomises: 1-6 digits with optional decimal point and leading minus; LCD grey/black and LED red/green/blue on black; stroke width, slant, ghost segments; bezel, perspective, blur, noise, glare, JPEG; plain/noise/gradient backgrounds",
-        "YOLO-format labels, one box per character including the dot; >=20,000 training and >=2,000 validation images with different seeds",
-        "Pinned scripts/sevenseg/requirements.txt; venv and generated data are git-ignored",
-        "20 preview images with boxes drawn were inspected and found correct (noted in progress.txt)",
-        "Typecheck passes"
+        "train.py gets `--init <checkpoint>`: loads model weights only (no optimizer, no epoch), schedule starts fresh; only our own TrainingData/sevenseg/run/best.pt is loaded",
+        "Data: a new train split (e.g. 12,000 images, ~35% lcd_thin), mixed with or instead of the old 20k (state which); a separate lcd_thin val split (e.g. 1,000, other seed)",
+        "Fine-tune at lr about 2e-4, 5-10 epochs, into a new folder (e.g. TrainingData/sevenseg/run-ft/), never overwriting run/; total data+training time in progress.txt (target 30-40 min, max 60; use --max-minutes pieces)",
+        "Evaluation before vs after in progress.txt: old synthetic val (char accuracy, dot recall, minus recall); lcd_thin val (same); the 14 task seven-segment photos (SevenSegmentMeasurementTests: exact count and each reading); the 4 reference/digital_seven_segment photos read whole with SevenSegmentReader (each reading, and how many equal `-0.02365` exactly)",
+        "The 4 reference photos are never in training data and never used to choose training settings; only the final model is compared on them",
+        "export_coreml.py conversion plus the PyTorch vs Core ML output check",
+        "Replace ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage ONLY IF: old synthetic val char accuracy >= 98%, task photos exact >= 11/14, and reference photos exact > 0. Otherwise keep the old model, write results and reasons in progress.txt and put 「未替換」 in this story's notes",
+        "SevenSegmentReader's search is not changed",
+        "Typecheck passes",
+        "Tests pass"
       ],
       "priority": 2,
       "passes": true,
-      "notes": "scripts/sevenseg/generate.py (polygon glyphs, 320x320 JPEG, YOLO labels) -> git-ignored TrainingData/sevenseg/{train seed 1: 20000, val seed 2: 2000}. 20 val previews (preview.py) inspected: all boxes correct."
+      "notes": "未替換 (2026-12-30): fine-tuned candidate run-ft/best.pt (12k train_ft seed 11 instead of the old 20k, 8 epochs, lr 2e-4) reached old val 98.56% / val_lcd 96.14% char accuracy, but task photos 10/14 (< 11; sevenseg-06 -0.4 -> -0.86) and reference photos 0/4 exact, so ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage is the OLD model. Details in progress.txt."
     },
     {
       "id": "US-003",
-      "title": "訓練七段偵測模型並轉成 Core ML",
-      "description": "As a 開發者, I want 一個能放進 App 的小型七段偵測模型, so that 可以在 iPhone 上離線辨識。",
+      "title": "即時辨識的投票邏輯（GaugeCore）",
+      "description": "As a 開發者, I want 一個與畫面無關的投票計數器, so that 儀表與七段的即時辨識共用同一套規則，並能用單元測試驗證。",
       "acceptanceCriteria": [
-        "scripts/sevenseg/train.py: own PyTorch single-stage anchor-free detector (CenterNet or FCOS style); no Ultralytics (AGPL)",
-        "<= 3M parameters; fixed input size and colour mode chosen and documented",
-        "Trains on Mac (MPS or CPU) in <= 2 hours; command and seed recorded in README",
-        "Synthetic validation: character accuracy >= 98%, decimal point recall >= 97%, minus recall >= 97%",
-        "scripts/sevenseg/export_coreml.py (coremltools 9) makes SevenSegmentDetector.mlpackage <= 10 MB; PyTorch and Core ML outputs on the same image agree within tolerance",
-        "Commit the model at ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage with a .gitignore exception (self-trained, no download script)",
-        "Added to the app's Resources and to the inputPaths of the 'Check Model Files' build phase",
-        "Typecheck passes"
+        "GaugeCore/LiveVoteTally.swift (name may differ): pure Swift, no SwiftUI/UIKit/AVFoundation",
+        "Every frame result is recorded: a value is one vote whatever its confidence, including estimated (needleEstimated) and out-of-range values; with A/B candidates only A counts; frames with no value only increase a 「未讀到」 count",
+        "Gauge grouping: unit + value rounded to step 10^floor(log10(fullScale / 100)), fullScale = that reading's scale maximum minus minimum (1000 -> 10, 1 MPa -> 0.01); without a full scale, 3 significant digits",
+        "Seven-segment grouping: identical main-line text (e.g. `-0.02365`); empty text casts no vote",
+        "Ranking: more votes first, then higher mean confidence, then first seen; each row gives display value with unit, votes, share of all votes in percent, mean confidence",
+        "At least 8 unit tests: low confidence still votes, no value not ranked, gauge steps for full scales 1000, 1 and 25, seven-segment text grouping, tie order, A/B counts only A, reset",
+        "Typecheck passes",
+        "Tests pass"
       ],
       "priority": 3,
       "passes": true,
-      "notes": "CenterNet-style detector, 2.58M params, 320x320 RGB letterboxed grey 114; 60.7 min on M3 Max MPS (seed 7). Val (Core ML): char acc 98.46%, dot recall 97.49%, minus recall 99.56% with digit-only suppression in the decoder (see scripts/sevenseg/README.md). mlpackage 5.2 MB, compiled by Xcode to SevenSegmentDetector.mlmodelc in the bundle root. Real photos give extra detections from surrounding print: US-005 must handle it."
+      "notes": "GaugeCore/LiveVoteTally.swift (Foundation only). 13 tests in LiveVoteTallyTests; GaugeCoreTests 177/177 passed; app build succeeded. This repo has no A/B or needleEstimated types: callers pass [A, B] candidates and estimated/out-of-range values as plain GaugeVoteCandidates."
     },
     {
       "id": "US-004",
-      "title": "把偵測結果組成數值（GaugeCore）",
-      "description": "As a 開發者, I want 把偵測到的字元框組成正確的數字, so that 小數點和負號不會擺錯位置。",
+      "title": "相機串流與「即時辨識」畫面框架",
+      "description": "As a 使用者, I want 一個開啟相機、連續辨識的畫面, so that 我不必一張張拍照。",
       "acceptanceCriteria": [
-        "GaugeCore/SevenSegmentDecoder.swift: character boxes (class, box, confidence) -> SevenSegmentReading(text e.g. \"-12.50\", value: Double?, confidence, lines)",
-        "Rules: split rows by y, sort by x; overlapping boxes keep the higher confidence; a dot only after a digit, at most one per number; minus only at the start; misplaced characters dropped with lower confidence",
-        "At least 10 unit tests including: dot at the box's lower right, two dots, minus in the middle, two-line display, empty input",
+        "Frames come from AVCaptureVideoDataOutput; the existing photo capture in CameraService keeps working",
+        "One frame at a time: the newest frame is taken only after the previous one is read; frames in between are dropped (no queue); frames become upright CGImages first",
+        "Screen: camera preview on top; a 「參與辨識的模型」 block always visible; counts of frames read and 「未讀到」, last frame's time in seconds; live top-5 ranking (value, votes, percent, mean confidence); a 「停止」 button",
+        "After 停止 the camera stops and the full ranking shows; tapping a row selects it and shows 「已選擇：<value>（<n> 票）」; 「重新開始」 clears the votes",
+        "Camera and reading stop when the app goes to the background or the screen closes (reuse ForegroundGPUWork: no GPU work in the background)",
+        "Simulator (no camera): a test frame source sends a bundled test image (e.g. one SimulationImages gauge and one seven-segment photo) every 0.3 s; real devices always use the camera",
+        "Camera permission refused: explanatory text and a 「前往設定」 button",
         "Typecheck passes",
-        "Tests pass"
+        "Verify in simulator: screenshot via the /tmp UI-test driver pattern in progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 4,
       "passes": true,
-      "notes": "SevenSegmentDecoder + SevenSegmentReading (lines, mainLineIndex = line with tallest digits; value = main line's value). 16 unit tests."
+      "notes": "LiveRecognitionView + LiveRecognitionModel + LiveRecognizer (app), LatestFrame/FrameReceiver/TestFrameSource in LiveFrames.swift; CameraService(frames:) adds an AVCaptureVideoDataOutput only for live mode (photo path unchanged, CameraService() default). Simulator (scratch copy with a temporary seven-segment entry, UI-test driver): ranking/stats update, 停止 freezes counts and shows full tappable ranking, 已選擇：26（25 票）, 重新開始 clears votes, home button stops reading with the interrupted note, refused permission shows 前往設定. NOT observable in the simulator: the real camera frames (orientation mapping from the capture angle) and photo capture on a device — needs a manual device check. No home entry yet: US-005/US-006 add the buttons and recognizers."
     },
     {
       "id": "US-005",
-      "title": "七段辨識的 Core ML 讀取器與準確度量測",
-      "description": "As a 開發者, I want 一個呼叫 Core ML 模型的讀取器, so that App 和 MCP 都能用同一套方法讀七段顯示器。",
+      "title": "儀表的即時辨識",
+      "description": "As a 使用者, I want 用相機即時讀指針錶, so that 多張畫面投票出最可能的讀值。",
       "acceptanceCriteria": [
-        "GaugeCore/SevenSegmentReader.swift: read(_ image: CGImage) async throws -> SevenSegmentReading using SevenSegmentDetector + SevenSegmentDecoder; input via UprightImage, letterboxed to the model size, boxes mapped back to the original image",
-        "Opt-in measurement test (environment variable): synthetic validation result in progress.txt; US-001 seven-segment photos fully correct >= 70%, else list failing photos and causes",
-        "Release timing on Mac <= 0.2 s per image",
+        "Home gauge section gets a 「即時辨識」 button besides 拍照 and 從相簿選取",
+        "Method choice before starting: only Core ML methods (gaugelens, mv2npp, 互相檢查); language-model methods are not offered (too slow)",
+        "Each frame goes through the chosen GaugeReadingMethod.read and its result into the US-003 tally",
+        "「參與辨識的模型」 lists each model used with name, architecture and parameter count, e.g. 「gaugelens（ResNet-18 熱圖）— 約 X M 參數」, 「mv2npp-gauge-pose（YOLO11s-pose）— 約 Y M 參數」, 「Apple Vision 文字辨識（讀刻度數字）— 參數未公開」; 互相檢查 lists both models",
+        "Parameter counts are counted from the model files (e.g. weight constants in model.mil, or from the ONNX before conversion); method and numbers in progress.txt and README; the app shows them as constants",
+        "Simulator screenshot with the test frame source and mv2npp: ranking has at least 1 row, model block correct",
         "Typecheck passes",
-        "Tests pass"
+        "Verify in simulator: screenshot via the /tmp UI-test driver pattern in progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 5,
       "passes": true,
-      "notes": "Measured (Release, M3 Max): SimulationImages seven-seg photos 11/14 = 78.6% fully correct (tuned on these same photos; failures sevenseg-07/08/10 listed in progress.txt); synthetic val one-line 92.9%, two-line 94.6%; mean 0.066 s, max 0.097 s per photo."
+      "notes": "Done 2026-12-30. 互相檢查 did not exist in this repo: added as a live-only combination of the two methods' final values (LiveGaugeVote.crossChecked), not Gaugelens' needle-level CheckedNeedle. Parameter counts via scripts/count_model_params.py: gaugelens 15,367,812, mv2npp 9,701,154. Real camera frames need a device check."
     },
     {
       "id": "US-006",
-      "title": "App 裡的七段顯示器辨識畫面與模型資訊",
-      "description": "As a 使用者, I want 在 App 裡拍照或選照片來讀七段顯示器, so that 我可以直接驗證這個模型。",
+      "title": "七段顯示器的即時辨識",
+      "description": "As a 使用者, I want 用相機即時讀七段顯示器, so that 多張畫面投票出最可能的數值。",
       "acceptanceCriteria": [
-        "Home screen gets a 「七段顯示器」 entry: camera or photo library",
-        "Result screen: big value with minus and decimal point, character boxes with their class drawn on the photo, a hint when confidence is low",
-        "Model info in the same format as the existing models: name 「七段顯示器偵測（自訓練）」, technique e.g. 「單階段物件偵測（Core ML）：小型卷積網路找出每個字元（0–9、小數點、負號）的位置，再依位置組成數值」, measured memory and disk size",
+        "Home seven-segment section gets a 「即時辨識」 button",
+        "Each frame goes through SevenSegmentReader.read; the main-line text goes into the tally",
+        "「參與辨識的模型」 shows 「七段顯示器偵測（自訓練，CenterNet 式）— 2,580,440 參數」, noting the fine-tuned version if US-002 replaced the model",
+        "Simulator screenshot with the test frame source (one seven-segment photo): first place in the ranking is that photo's reading",
         "Typecheck passes",
         "Verify in simulator: screenshot via the /tmp UI-test driver pattern in progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 6,
       "passes": true,
-      "notes": "Home 「七段顯示器」 section (拍照 / 從相簿選取) -> SevenSegmentResultView: big value as displayed, boxes+class on the photo plus a close-up crop, low-confidence hint (< 0.6), model card (memory 0.1 GB measured by measuresMemory(), model 5.0 MB). Verified in simulator screenshots with sevenseg-06 (-0.4) and sevenseg-07 (66., 49%, hint shown). Camera path not testable in the simulator (no camera)."
+      "notes": "Done 2026-12-30. Main-line vote via SevenSegmentReading.liveResult (GaugeCore). Model line has no fine-tuned note: US-002 did not replace the app's model. Simulator test frame sevenseg-06.jpg: 38 frames, first place -0.4 (100%, 93%). Real camera frames need a device check."
     },
     {
       "id": "US-007",
-      "title": "讀表格與圖表的工具（Vision）",
-      "description": "As a 開發者, I want 一個能讀出 Excel 樣式圖表與表格數值的方法, so that 任務可以問「三月的數值是多少」。",
+      "title": "AnalogGaugeReader 的文件與回歸檢查",
+      "description": "As a 開發者, I want README 記錄微調與即時辨識, so that 之後的人知道怎麼重做與目前的效果。",
       "acceptanceCriteria": [
-        "GaugeCore/ChartTableReader.swift: tables via Vision RecognizeDocumentsRequest (iOS 26+); charts via text recognition, pairing category labels with data labels by x alignment (vertical bars) or y alignment (horizontal bars)",
-        "Output ChartTableReading: table [[String]]?, pairs [(label, value)], texts [(text, box)] (raw data for the language model)",
-        "On US-001 charts/tables, pair accuracy recorded in progress.txt; at least half the images have all pairs correct",
+        "README section 1 (seven-segment model): lcd_thin style, fine-tune command and seeds, time taken, the US-002 before/after table (with the 4 photos, stating they are validation only), whether the model was replaced",
+        "README new section 「即時辨識」: flow, voting and grouping rules, table of models and parameter counts, the simulator test frame source",
+        "All existing package tests pass; app builds",
+        "No reference/ photos or images derived from them added to the repo (check git status)",
         "Typecheck passes",
         "Tests pass"
       ],
       "priority": 7,
       "passes": true,
-      "notes": "6/9 chart/table images with all pairs correct (28/33 items). Fails: chart-01/02 (answer labels come from legend/axis titles), chart-05 one label misread by OCR (Howi's). Rules tuned on these same 9 images."
+      "notes": "Done 2026-12-30. README section 1: lcd_thin + fine-tune commands/seeds/time + before/after table (4 Mitutoyo photos validation only) + 未替換; section 6 rewritten as 「即時辨識」 (flow, voting/grouping rules, models + parameter counts incl. seven-segment, simulator test frames). App build ** BUILD SUCCEEDED **; package tests part 1: 254 passed, 0 failed, 4 skipped (GaugeCore 187, GaugeMLX 35, GaugeMCP 23, GaugeFixtures 13); part 2 readsDialsOfSyntheticGauges ** TEST SUCCEEDED **. No reference/ files tracked; no images added in this run."
     },
     {
       "id": "US-008",
-      "title": "App 內 MCP server 與辨識工具",
-      "description": "As a 開發者, I want 把 App 的辨識功能做成標準的 MCP 工具, so that 內建語言模型能呼叫它們。",
+      "title": "Gaugelens 移植分支與七段辨識核心",
+      "description": "As a 封閉環境的開發者, I want Gaugelens 也有七段辨識的核心程式與模型, so that 不必連網就能讀七段顯示器。",
       "acceptanceCriteria": [
-        "Add official modelcontextprotocol/swift-sdk pinned; commit both Package.resolved files; raise GaugeKit platforms if the SDK needs it (note in progress.txt)",
-        "New target GaugeMCP (GaugeCore + MCP SDK, no MLX) with GaugeMCPServer",
-        "In-app connection only, no network port: SDK in-memory transport if it exists, otherwise an own paired in-memory Transport",
-        "Tools with clear zh/en descriptions and JSON Schema: list_recognition_methods; read_analog_gauge(image_id, method default gaugelens_mv2npp, Core ML needle methods only); read_seven_segment(image_id); read_chart_or_table(image_id); compare_value(value, operator >,>=,<,<=,==, threshold) -> yes|no",
-        "image_id refers to catalog.json or a photo the user picked; unknown ids return an MCP tool error (isError true) with a readable message, never a crash",
-        "Tests: an in-process MCP client calls tools/list and tools/call for every tool",
-        "Typecheck passes",
-        "Tests pass"
+        "In ../AnalogGaugeReader_Gaugelens: create branch ralph/offline-port from feat/mv2npp-pivot-scale; do not change or delete Gaugelens' own root prd.json, progress.txt, CLAUDE.md or scripts/ralph/",
+        "Port this repo's GaugeCore seven-segment files (SevenSegmentDetector, SevenSegmentDecoder, SevenSegmentReader and what they need) and the US-003 tally into Gaugelens GaugeCore; where Gaugelens already has a file with the same name or purpose (e.g. UprightImage), keep Gaugelens' version and only add what is missing",
+        "The seven-segment model (as after US-002) is committed in the Gaugelens repo, e.g. SevenSegmentModels/SevenSegmentDetector.mlpackage, and added to the app target's Resources",
+        "Port the unit tests (decoder, reader, tally) and make them pass in Gaugelens; measurement tests that need reference/ or task photos are left out or skip when the photos are missing",
+        "Gaugelens Package.swift still has no external dependency; the Xcode project has no XCRemoteSwiftPackageReference",
+        "Code changes committed in Gaugelens on ralph/offline-port (git -C); here only prd.json/progress.txt",
+        "Typecheck passes (Gaugelens app build, command in its progress.txt)",
+        "Tests pass (Gaugelens package tests)"
       ],
       "priority": 8,
       "passes": true,
-      "notes": "MCP Swift SDK 1.0.0 (exact) with its InMemoryTransport; GaugeKit platforms raised to iOS 18 / macOS 15. 'gaugelens_mv2npp' interpreted as gaugelens first, mv2npp if no value. GaugeMCP is a product but not yet linked into the app (US-012). Real catalog gauges mostly give no_reading with the Core ML needle methods (existing pipeline limit)."
+      "notes": "Gaugelens commit 71d0ac8 on ralph/offline-port. Package tests 194 (185 passed, 9 skipped = existing opt-in reports), app build OK. LiveGaugeVote not ported (depends on this repo's MethodOutcome; US-010 maps Gaugelens A/B)."
     },
     {
       "id": "US-009",
-      "title": "模擬的今日任務 API 與任務單工具",
-      "description": "As a 展示者, I want 每次都隨機產生一份今日任務單, so that 模擬像是從公司 API 拿到當天的工作。",
+      "title": "Gaugelens 的七段顯示器畫面與模型資訊",
+      "description": "As a 使用者, I want 在 Gaugelens App 裡拍照或選照片讀七段顯示器, so that 兩個 App 的功能一致。",
       "acceptanceCriteria": [
-        "GaugeCore/TaskListService.swift: simulated async HTTP API, random 0.3-1.0 s delay, JSON task list (date, tasks), injectable seed",
-        "4-6 tasks per list from catalog.json, at least 2 image kinds; types: read a value (number); is it above/below X (yes_no, X at least 5% of full scale from the truth); chart item value (number) or which item is largest (text)",
-        "Each task: task_id, image_id, question, answer_type (number|yes_no|text), unit; correct answers stay on the server side only",
-        "GaugeMCPServer tools: get_today_tasks, fill_task_answer(task_id, answer) with format check and explanation, submit_task_list returning filled/unfilled counts",
-        "TaskScorer: numbers within 3% of full scale (seven-segment exact); yes_no and text exact ignoring case and spaces",
-        "Tests: same seed same list, different seeds differ, scoring rules, malformed answers rejected",
-        "Typecheck passes",
-        "Tests pass"
+        "Gaugelens home gets a 「七段顯示器」 section: 拍照, 從相簿選取",
+        "Result screen as in AnalogGaugeReader: big value, character boxes and classes on the photo, low-confidence hint, model info (name, technique, memory, disk size)",
+        "No MCP, 今日任務模擬 or language-model code or resources are ported",
+        "Simulator screenshot with one AnalogGaugeReader SimulationImages seven-segment photo added to the simulator library (the photo itself is not added to the Gaugelens repo)",
+        "Typecheck passes (Gaugelens)",
+        "Verify in simulator: screenshot via the /tmp UI-test driver pattern in the Gaugelens progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 9,
       "passes": true,
-      "notes": "Added scaleMin/scaleMax (printed range, read by eye from the photos) to the 13 gauges in catalog.json for the full-scale rules. Seven-segment 'full scale' for the 5% threshold rule = next power of ten above |value|; sevenseg-10 (two number groups) is never used. Chart full scale = largest item. get_today_tasks returns the same list until submit_task_list; fill_task_answer accepts unquoted numbers/booleans. Delay is tested via TaskListService.lastDelay (wall-clock upper bounds are flaky in the full suite)."
+      "notes": "Gaugelens commit c948b04 on ralph/offline-port. Simulator (Release, iPhone 17 iOS 27.0, deleted afterwards): sevenseg-06 -> -0.4 (99%) with boxes; sevenseg-07 -> 66. (49%) with the orange low-confidence hint; 重新選擇 replaces the result. Camera path not exercised (simulator has no camera)."
     },
     {
       "id": "US-010",
-      "title": "語言模型透過 MCP 完成任務的代理流程（不含真模型）",
-      "description": "As a 開發者, I want 一個「模型 ↔ MCP 工具」的對話迴圈, so that 任何會呼叫工具的模型都能完成任務單。",
+      "title": "Gaugelens 的即時辨識模式",
+      "description": "As a 使用者, I want Gaugelens 也能即時辨識儀表與七段顯示器, so that 封閉環境也能用這個功能。",
       "acceptanceCriteria": [
-        "GaugeMCP/TaskAgent.swift: protocol ToolCallingModel (messages + tool definitions -> text or tool calls); TaskAgent(model:client:) gets tools via MCP tools/list, loops generate -> MCP tools/call -> tool message until submit_task_list",
-        "System prompt (zh + English tool names): get_today_tasks first; per task the matching reading tool, compare_value when comparing, then fill_task_answer; finally submit_task_list",
-        "Guards: max 40 steps; skip a task after 3 consecutive failures; malformed tool-call JSON is returned to the model as an error to retry; cancellable",
-        "Emits AgentEvent per step (model output, tool call, tool result, answer filled, finished, error)",
-        "Tests with a scripted fake model: normal completion, retry after broken JSON, stop at the step limit, stop on cancel",
-        "Typecheck passes",
-        "Tests pass"
+        "Port US-004..US-006: gauge (gaugelens, mv2npp, 互相檢查) and seven-segment live modes with the same voting, ranking, stop-and-select and model/parameter display",
+        "Gaugelens' recognition trace need not be shown in live mode, but readings and A/B candidates follow the US-003 rules",
+        "Simulator test frame source uses images already in the Gaugelens repo (e.g. one from TestImages/setpoint-hands/) and a generated or committed seven-segment test image; no photo of unclear licence is added",
+        "Simulator screenshots: one gauge and one seven-segment run, each with at least 1 ranking row",
+        "Typecheck passes (Gaugelens)",
+        "Verify in simulator: screenshot via the /tmp UI-test driver pattern in the Gaugelens progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 10,
       "passes": true,
-      "notes": "TaskAgent + ToolCallingModel in GaugeMCP/TaskAgent.swift; 7 tests in TaskAgentTests (scripted fake model). Package tests and app build pass."
+      "notes": "Gaugelens commit bcd367e. Simulator: 4 live runs passed (gaugelens/mv2npp/互相檢查/七段), screenshots in /tmp/glr-us010-drive/shots. Real camera frames on a device not verified (no camera in simulator)."
     },
     {
       "id": "US-011",
-      "title": "Qwen3-VL 2B 與 Qwen3.5 0.8B 的工具呼叫實作（MLX）",
-      "description": "As a 開發者, I want 兩個內建模型都能輸出工具呼叫, so that 它們能驅動 TaskAgent。",
+      "title": "Gaugelens 的七段訓練腳本、離線說明與乾淨 clone 驗證",
+      "description": "As a 封閉環境的開發者, I want 一份從 clone 到編譯都不需連網的 repo, so that 我在那台電腦上能繼續開發。",
       "acceptanceCriteria": [
-        "GaugeMLX/MLXToolCallingModel.swift implements ToolCallingModel with the existing Qwen3-VL-2B-Instruct-4bit and Qwen3.5-0.8B-4bit folders and LocalTokenizerLoader; tools passed through the chat template",
-        "Use mlx-swift-lm 3.33 built-in tool-call parsing if it handles both models; otherwise parse <tool_call>{json}</tool_call> and Qwen3.5's XML <function=...> form; record the format used in progress.txt",
-        "Qwen3.5 thinking disabled or <think> content stripped",
-        "Text only to the model, no image (tools read the images)",
-        "Memory released after use, consistent with VisionModelService",
-        "Serialized Mac integration test with the real models: one fixed-seed task list per model must be submitted; accuracy recorded in progress.txt, no threshold",
-        "Simulator keeps the GAUGE_STUB approach: a scripted fake model",
-        "Typecheck passes",
-        "Tests pass"
+        "Copy scripts/sevenseg/ (generate.py, preview.py, model.py, train.py, export_coreml.py, requirements.txt, setup.sh, README.md) to Gaugelens scripts/sevenseg/; add .venv, __pycache__ and TrainingData/ to Gaugelens .gitignore; no training data and no .pt weights",
+        "Gaugelens README: an 「離線開發」 section (models in the repo with path, size, licence; nothing to download; retraining needs Python 3.12 and the requirements.txt packages, which the offline machine must provide; data regenerated by generate.py)",
+        "Gaugelens README: seven-segment and live-mode sections (may be condensed from this repo's README); licences: gaugelens Apache 2.0, mv2npp-gauge-pose (model page MIT, model file AGPL-3.0), seven-segment model self-trained by this project",
+        "Clean-clone check: git clone the local Gaugelens repo's ralph/offline-port into a new /tmp folder; in that clone the app builds and the package tests pass, and no build step calls a download script; results in progress.txt",
+        "Largest file in the Gaugelens repo < 50 MB; the three model sizes listed",
+        "Typecheck passes (Gaugelens)",
+        "Tests pass (Gaugelens)"
       ],
       "priority": 11,
       "passes": true,
-      "notes": "Format: mlx-swift-lm built-in ToolCallFormat.qwen35 parser per <tool_call> block (Qwen3-VL wrote JSON, Qwen3.5 wrote XML <function=>); rejected blocks still passed to TaskAgent. Real-model run seed 3: Qwen3-VL 2/4 (submitted, 14 steps), Qwen3.5 1/4 (submitted, but skipped the reading tools and invented answers). TaskAgent's skip/refusal messages now name the next open task or say to submit."
+      "notes": "Gaugelens commit 91ff41f. Clean clone /tmp/glr-clean (git clone --branch ralph/offline-port of the local repo): app ** BUILD SUCCEEDED ** (-disableAutomaticPackageResolution, no Run Script phases, all 3 models in the bundle); package tests ** TEST SUCCEEDED ** 188 passed, 10 skipped, 0 failed. Largest file GaugePose weight.bin 38,985,152 bytes. Python scripts not run in a fresh venv (setup.sh needs pip/network); generate.py smoke-tested with the existing venv."
     },
     {
       "id": "US-012",
-      "title": "「今日任務模擬」畫面",
-      "description": "As a 展示者, I want 按一個按鈕就讓內建模型自動完成今日任務, so that 觀眾看得到模型如何透過 MCP 做事。",
+      "title": "合併到 Gaugelens main 並推上 GitHub",
+      "description": "As a 封閉環境的開發者, I want GitHub 上 Gaugelens 的 main 就有全部內容, so that 那台電腦 clone 預設分支即可。",
       "acceptanceCriteria": [
-        "Home screen gets 「今日任務模擬（MCP 展示）」 with two buttons: 「用 Qwen3-VL 2B 完成今日任務」 and 「用 Qwen3.5 0.8B 完成今日任務」",
-        "On tap: fetch the task list from the simulated API and show a form (thumbnail, question, empty answer field); show 「載入模型中」; run the agent and fill answers live on fill_task_answer",
-        "Below: 「MCP 呼叫紀錄」 with tool name, arguments, result summary and duration per call, expandable to full JSON",
-        "When finished: right/wrong per row (correct answers shown only now), summary of correct/total, total time, steps, MCP call count",
-        "Cancellable; model released after cancel or finish; the other button is disabled while running; each tap is a new random list",
-        "「照片出處」 page lists author, licence and source URL of every image",
-        "Simulator run with the scripted fake model, screenshots show the filled form, the call log and the summary",
-        "Typecheck passes",
-        "Verify in simulator: screenshot via the /tmp UI-test driver pattern in progress.txt (no dev-browser for this iOS app)"
+        "In Gaugelens: merge feat/mv2npp-pivot-scale and ralph/offline-port into main (no rebase, no force push); on main run the app build and package tests again",
+        "`git -C ../AnalogGaugeReader_Gaugelens push origin main`; if the push fails (permission or network), try no other way: write the error into progress.txt and this story's notes and leave passes false",
+        "After the push, `git ls-remote origin main` equals the local main commit",
+        "AnalogGaugeReader is not pushed",
+        "Typecheck passes (Gaugelens)",
+        "Tests pass (Gaugelens)"
       ],
       "priority": 12,
       "passes": true,
-      "notes": "Verified in the iOS 27.0 Simulator with the scripted fake model (MLX cannot run there): filled form, call log with expandable JSON, summary, cancel, other button disabled, a new list on each tap, and the credits page. The real models on a device were not run in this story; US-013 measures them on the Mac."
-    },
-    {
-      "id": "US-013",
-      "title": "量測結果與文件",
-      "description": "As a 使用者, I want 知道兩個內建模型實際完成任務的能力, so that 我可以評估導入的效果。",
-      "acceptanceCriteria": [
-        "Release on Mac, 5 task lists with different seeds per model: submit rate, answer accuracy, mean steps, mean time, broken tool-call JSON count, most common error types",
-        "README: seven-segment model technique, training, validation results, licence (self-trained code and weights); MCP tool list and parameters; text flow of the simulation; the measurement table; known limits; image credits",
-        "No regression: all existing package tests pass; comparesMethodsOnReferencePhotos() matches before/after or differences are explained",
-        "Typecheck passes",
-        "Tests pass"
-      ],
-      "priority": 13,
-      "passes": true,
-      "notes": "Measured in Release on M3 Max, seeds 1-5 (measuresTaskAgents, opt-in): Qwen3-VL 2B submit 3/5, 10/24 correct, 27.6 steps, 57.9 s; Qwen3.5 0.8B submit 5/5, 4/24, 7.2 steps, 4.5 s; 0 broken JSON. README.md at repo root. comparesMethodsOnReferencePhotos identical (65 lines) at merge-base 71c6111 vs HEAD."
+      "notes": "Gaugelens main fast-forwarded 27a7c5c -> 91ff41f (main was an ancestor of feat/mv2npp-pivot-scale, which is an ancestor of ralph/offline-port; plain `git merge`, no rebase, no force). On main: app ** BUILD SUCCEEDED **; package tests ** TEST SUCCEEDED ** (22 + 176 passed, 0 failed). `git push origin main` OK (27a7c5c..91ff41f); `git ls-remote origin main` = 91ff41f = local main. AnalogGaugeReader not pushed."
     }
   ]
 }

@@ -10,3 +10,6 @@ __pycache__/
 # Seven-segment training data (US-002) and its Python environment
 TrainingData/
 scripts/sevenseg/.venv/
+
+# The user's own photos (unknown licence): never commit or upload
+reference/

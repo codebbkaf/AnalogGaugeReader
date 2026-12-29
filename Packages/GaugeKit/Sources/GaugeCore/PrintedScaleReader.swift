@@ -65,14 +65,38 @@ public struct PrintedScaleReader: DialReading {
         }
         let scales = CircularScale.find(
             in: numbers, width: Double(image.width), height: Double(image.height))
-        guard let scale = scales.first, let first = scale.numbers.first,
-              let last = scale.numbers.last
-        else { return try await model.readDial(in: image) }
-
-        let center = DialCenter.find(in: image, near: scale) ?? (scale.x, scale.y)
-        // Numbers are usually printed at about 70% of the dial's radius.
-        let radius = scale.radius * 1.4
         let (width, height) = (Double(image.width), Double(image.height))
+        guard let circle = scales.first, let first = circle.numbers.first,
+              let last = circle.numbers.last
+        else {
+            if let dial = try await dialFromScalePoints(in: image, numbers: numbers, words: words) {
+                return dial
+            }
+            return try await model.readDial(in: image)
+        }
+
+        var center = DialCenter.find(in: image, near: circle) ?? (circle.x, circle.y)
+        // Numbers are usually printed at about 70% of the dial's radius.
+        var radius = circle.radius * 1.4
+        var isAtPivot = false
+        let needle = try await needleFinder.findNeedle(
+            in: image, center: NormalizedPoint(x: center.x / width, y: center.y / height),
+            radius: radius / width)
+        // The circle through the numbers is not always centred on the needle: on a dial whose
+        // numbers cover only a short arc, its centre is far off. A pivot that a model saw is
+        // better, however unsure the model was, unless it belongs to something else.
+        if let pivot = needle?.pivot,
+           case let point = (x: pivot.x * width, y: pivot.y * height),
+           (0...width).contains(point.x), (0...height).contains(point.y),
+           hypot(point.x - center.x, point.y - center.y) < radius {
+            center = point
+            isAtPivot = true
+            let distances = circle.numbers.map { hypot($0.x - point.x, $0.y - point.y) }.sorted()
+            radius = distances[distances.count / 2] * 1.4
+        }
+        // The needle's angle is seen from the centre, so the numbers' angles must be too, and
+        // values that were not printed go where the numbers put them as seen from there.
+        let scale = isAtPivot ? circle.seen(from: center) : circle
         var dial = DialObservation(
             bounds: NormalizedRect(
                 minX: (center.x - radius) / width, minY: (center.y - radius) / height,
@@ -84,13 +108,10 @@ public struct PrintedScaleReader: DialReading {
         let printed = Self.units(in: words)
         let others = scales.dropFirst()
         dial.unit = Self.graduation(in: words) ?? others.lazy
-            .compactMap { PairedUnits.unit(of: scale, besides: $0, printed: printed) }.first
+            .compactMap { PairedUnits.unit(of: circle, besides: $0, printed: printed) }.first
             ?? (printed.count == 1 && others.isEmpty ? printed.first : nil)
 
         // A needle beyond the numbers that were found needs to know where the scale ends.
-        let needle = try await needleFinder.findNeedle(
-            in: image, center: NormalizedPoint(x: center.x / width, y: center.y / height),
-            radius: radius / width)
         var beyond = needle.flatMap { scale.stepsBeyondNumbers(ofNeedleAt: $0.angle) }
         if let needle, let end = scale.fullTurn {
             // There is no end to look for, only numbers missing between the last and the first.
@@ -147,6 +168,38 @@ public struct PrintedScaleReader: DialReading {
         return dial
     }
 
+    /// For a dial with too few clear numbers to make a scale, such as one with flags over some
+    /// of them: a needle model that marks the scale itself needs only two numbers.
+    private func dialFromScalePoints(
+        in image: CGImage, numbers: [PrintedNumber], words: [PrintedText]
+    ) async throws -> DialObservation? {
+        let (width, height) = (Double(image.width), Double(image.height))
+        guard let needle = try await needleFinder.findNeedle(
+                  in: image, center: NormalizedPoint(x: 0.5, y: 0.5),
+                  radius: 0.45 * min(width, height) / width),
+              let pivot = needle.pivot, let points = needle.scalePoints,
+              (0...1).contains(pivot.x), (0...1).contains(pivot.y)
+        else { return nil }
+        try Task.checkCancellation()
+        func pixels(_ point: NormalizedPoint) -> (x: Double, y: Double) {
+            (point.x * width, point.y * height)
+        }
+        let center = pixels(pivot)
+        guard let scale = ScalePointScale(
+            pivot: center, points: points.map(pixels), numbers: numbers)
+        else { return nil }
+        let printed = Self.units(in: words)
+        return DialObservation(
+            bounds: NormalizedRect(
+                minX: (center.x - scale.radius) / width, minY: (center.y - scale.radius) / height,
+                maxX: (center.x + scale.radius) / width, maxY: (center.y + scale.radius) / height),
+            unit: Self.graduation(in: words) ?? (printed.count == 1 ? printed.first : nil),
+            minimum: scale.minimum, maximum: scale.maximum,
+            labels: scale.labels.map {
+                ScaleLabel(value: $0.value, position: NormalizedPoint(x: $0.x / width, y: $0.y / height))
+            })
+    }
+
     /// The value of one division, such as "0.01 mm" on a dial indicator. Its numbers count
     /// divisions, so taking "mm" for their unit would be wrong by a factor of 100.
     private static func graduation(in words: [PrintedText]) -> String? {
@@ -182,6 +235,35 @@ private struct NoModel: DialReading, ScaleDescribing {
 
 extension CircularScale {
     fileprivate enum Side { case below, above }
+
+    /// The same numbers seen from another point, such as a pivot that a model found: their
+    /// angles from there, extended in proportion to the values, on a circle at their typical
+    /// distance. The fit's deviation is kept.
+    fileprivate func seen(from center: (x: Double, y: Double)) -> CircularScale {
+        guard center != (x, y), numbers.count >= 2 else { return self }
+        var angles: [Double] = []
+        for number in numbers {
+            let angle = atan2(number.x - center.x, center.y - number.y) * 180 / .pi
+            // Neighbouring numbers are less than half a turn apart.
+            angles.append(angles.last.map { $0 + (angle - $0).remainder(dividingBy: 360) } ?? angle)
+        }
+        let values = numbers.map(\.value)
+        let count = Double(values.count)
+        let (meanValue, meanAngle) = (values.reduce(0, +) / count, angles.reduce(0, +) / count)
+        var (covariance, variance) = (0.0, 0.0)
+        for (value, angle) in zip(values, angles) {
+            covariance += (value - meanValue) * (angle - meanAngle)
+            variance += (value - meanValue) * (value - meanValue)
+        }
+        guard variance > 0 else { return self }
+        var seen = self
+        (seen.x, seen.y) = center
+        seen.slope = covariance / variance
+        seen.zero = meanAngle - seen.slope * meanValue
+        let distances = numbers.map { hypot($0.x - center.x, $0.y - center.y) }.sorted()
+        seen.radius = distances[distances.count / 2]
+        return seen
+    }
 
     /// How far the needle is outside the numbers that were found, in steps between numbers.
     /// `nil` if it is between the lowest and the highest.

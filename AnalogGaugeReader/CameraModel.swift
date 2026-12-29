@@ -16,7 +16,12 @@ final class CameraModel {
     private(set) var state = State.starting
     /// Kept up to date by the preview.
     @ObservationIgnored var captureRotationAngle: CGFloat?
-    @ObservationIgnored private let service = CameraService()
+    @ObservationIgnored private let service: CameraService
+
+    /// - Parameter frames: For the live reading; see `CameraService.init(frames:)`.
+    init(frames: LatestFrame? = nil) {
+        service = CameraService(frames: frames)
+    }
 
     var session: AVCaptureSession { service.session }
 

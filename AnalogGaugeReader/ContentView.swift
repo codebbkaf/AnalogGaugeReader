@@ -24,6 +24,8 @@ struct ContentView: View {
     /// Set only while the picked photo is being loaded, so the same one can be picked again.
     @State private var pickedItem: PhotosPickerItem?
     @State private var loadingError: PhotoLoadingError?
+    @State private var isLiveMethodChoicePresented = false
+    @State private var liveSession: LiveSession?
 
     var body: some View {
         NavigationStack {
@@ -31,13 +33,30 @@ struct ContentView: View {
                 isCameraAvailable: isCameraAvailable,
                 takePhoto: { purpose = .gauge; openCamera() },
                 choosePhoto: { purpose = .gauge; isPickerPresented = true },
+                startLiveGauge: { isLiveMethodChoicePresented = true },
                 takeSevenSegmentPhoto: { purpose = .sevenSegment; openCamera() },
-                chooseSevenSegmentPhoto: { purpose = .sevenSegment; isPickerPresented = true }
+                chooseSevenSegmentPhoto: { purpose = .sevenSegment; isPickerPresented = true },
+                startLiveSevenSegment: {
+                    liveSession = LiveSession(recognizer: SevenSegmentModelInfo.liveRecognizer())
+                }
             )
             .navigationDestination(item: $photo) { photo in
                 PhotoPreviewView(photo: photo, comparison: comparison) {
                     if isPhotoFromCamera { openCamera() } else { isPickerPresented = true }
                 }
+            }
+            .navigationDestination(item: $liveSession) { session in
+                LiveRecognitionView(recognizer: session.recognizer)
+            }
+            .confirmationDialog(
+                "選擇即時辨識的做法", isPresented: $isLiveMethodChoicePresented,
+                titleVisibility: .visible
+            ) {
+                ForEach(LiveGaugeMethod.allCases) { method in
+                    Button(method.name) { liveSession = LiveSession(recognizer: method.recognizer()) }
+                }
+            } message: {
+                Text("只提供 Core ML 做法；語言模型每張要好幾秒，不適合即時辨識。")
             }
             .navigationDestination(item: $sevenSegmentPhoto) { photo in
                 SevenSegmentResultView(photo: photo) {

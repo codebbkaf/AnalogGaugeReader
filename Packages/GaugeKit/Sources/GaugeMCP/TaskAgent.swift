@@ -173,7 +173,9 @@ public enum AgentEvent: Sendable, Equatable {
 ///
 /// Guards: at most `maxSteps` model generations; a task whose tool calls fail
 /// `maxConsecutiveFailures` times in a row is skipped (its further calls are refused); tool calls
-/// with broken JSON are answered with an error so the model can retry; cancelling the task that
+/// with broken JSON are answered with an error so the model can retry; a call that repeats the
+/// previous successful one is answered with its result again, without calling the tool, and counts
+/// as a failure; cancelling the task that
 /// runs `run` stops it (outcome `.cancelled`).
 public struct TaskAgent: Sendable {
     public static let defaultMaxSteps = 40
@@ -347,6 +349,22 @@ public struct TaskAgent: Sendable {
             return false
         }
 
+        // A small model at temperature 0 can repeat the same call until the step limit. The
+        // result would be the same, so it is not asked for again, and repeats count as failures.
+        if let last = run.lastSuccess, last.name == call.name, last.arguments == arguments {
+            let next = if let task, run.filled[task] == nil {
+                "請用這個結果填答：fill_task_answer(task_id: \"\(task)\", answer: …)。Use it to fill \(task)."
+            } else {
+                run.nextStepHint()
+            }
+            fail(
+                """
+                這個呼叫和上一次完全一樣，結果不會改變：\(last.result)
+                This call repeats the previous one and gives the same result. \(next)
+                """, task: task)
+            return false
+        }
+
         let result: CallTool.Result
         do {
             result = try await client.callTool(name: call.name, arguments: arguments)
@@ -361,10 +379,12 @@ public struct TaskAgent: Sendable {
         run.messages.append(AgentMessage(role: .tool, content: text, toolName: call.name))
 
         if isError || Self.isUnreadable(text) {
+            run.lastSuccess = nil
             run.recordFailure(of: task)
             return false
         }
         if let task { run.failures[task] = 0 }
+        run.lastSuccess = (call.name, arguments, text)
 
         switch GaugeToolName(rawValue: call.name) {
         case .getTodayTasks:
@@ -398,6 +418,8 @@ public struct TaskAgent: Sendable {
         var failures: [String: Int] = [:]
         var filled: [String: String] = [:]
         var skipped: [String] = []
+        /// The latest call that succeeded, with its result.
+        var lastSuccess: (name: String, arguments: [String: Value], result: String)?
 
         func emit(_ event: AgentEvent) { onEvent(event) }
 

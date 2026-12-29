@@ -2,7 +2,7 @@
 
 iPhone App（iOS 26.6），全部在裝置上執行：
 
-- **指針式儀表**：Vision 找刻度數字 + Core ML 指針模型（gaugelens / mv2npp），必要時問內建視覺語言模型。
+- **指針式儀表**：Vision 找刻度數字 + Core ML 指針模型（gaugelens / mv2npp），必要時問內建視覺語言模型；也可用相機即時辨識、投票選值（第 6 節，七段顯示器也可以）。
 - **七段顯示器**：自己訓練的 Core ML 偵測模型（本文件第 1 節）。
 - **表格與圖表**：Vision（`RecognizeDocumentsRequest` + `RecognizeTextRequest`）。
 - **App 內 MCP server**：把上面的辨識功能和「今日任務單」包成 MCP 工具（第 2 節）。
@@ -48,6 +48,44 @@ iPhone App（iOS 26.6），全部在裝置上執行：
 注意：讀取流程的規則是看著這 14 張真實照片調的（repo 裡沒有其他真實七段照片），所以 78.6% 對新照片偏樂觀。
 讀錯的三張：sevenseg-07（沒亮的灰色段被讀成 8）、sevenseg-08（「MINUS」是印刷字不是七段的負號）、
 sevenseg-10（VFD 一行兩個數字，不在訓練資料的樣式內）。
+
+**微調嘗試：Mitutoyo 式 LCD（2026-12-30，結果：未替換）**
+
+App 目前用的仍是上面這個**原始模型**。為了讀 Mitutoyo 式量表（細斜體、偏黃、有摩爾紋的 LCD）做了一次微調，但沒有通過替換門檻：
+
+- 合成資料新增 `lcd_thin` 樣式（`generate.py --lcd-thin`，預設 0.35）：細斜體段（筆畫為字高 5–9%、斜 6–14°、段與段之間有明顯縫隙）、
+  偏黃或灰綠的 LCD 面板在深色圓形 / 圓角外殼裡、細長負號、低位小數點、右邊不標註的小單位字或小條、
+  各約 30% 機率的模糊與摩爾紋、顯示區占畫面寬 30–100%。`--lcd-thin 0` 時前 20 張與修改前逐位元相同（hash 比對見 `progress.txt`）。
+- 微調指令與種子（詳見 [`scripts/sevenseg/README.md`](scripts/sevenseg/README.md)）：
+
+  ```sh
+  cd scripts/sevenseg
+  .venv/bin/python generate.py --split train_ft --count 12000 --seed 11 --lcd-thin 0.35   # 取代舊的 20k
+  .venv/bin/python generate.py --split val_lcd --count 1000 --seed 12 --lcd-thin 1        # 全部 lcd_thin
+  .venv/bin/python train.py --data ../../TrainingData/sevenseg --out ../../TrainingData/sevenseg/run-ft \
+      --init ../../TrainingData/sevenseg/run/best.pt --train-split train_ft --val-split val val_lcd \
+      --epochs 8 --lr 2e-4 --seed 17 --max-minutes 6
+  ```
+
+  `--init` 只載入權重（optimizer、epoch、學習率排程重新開始），只載入本專案自己的 `run/best.pt`；輸出到 `run-ft/`，不覆蓋 `run/`。
+- 時間（Apple M3 Max）：產生資料 2 分 37 秒，訓練 7.6 分鐘（約 56 s/epoch，分兩段），資料 + 訓練合計 10 分 51 秒。
+- 微調前（`run/best.pt`）與微調後（`run-ft/best.pt`）：
+
+  | 資料 | 指標 | 微調前 | 微調後 |
+  | --- | --- | --- | --- |
+  | 舊合成驗證集（2,000 張，seed 2） | 字元正確率 | 98.47% | 98.56% |
+  | | 小數點召回 / 負號召回 | 97.49% / 99.56% | 98.12% / 99.85% |
+  | lcd_thin 驗證集（1,000 張，seed 12） | 字元正確率 | 62.66% | 96.14% |
+  | | 小數點召回 / 負號召回 | 93.58% / 92.80% | 97.74% / 100.00% |
+  | 14 張任務七段照片（主要那一行完全正確） | | 11/14 | 10/14（sevenseg-06 `-0.4` → `-0.86`） |
+  | 4 張 Mitutoyo 照片（`reference/`，應讀 `-0.02365`） | 完全正確 | 0/4（`5`、無、`5`、無） | 0/4（`-0`、`5`、無、`66`） |
+
+  4 張 Mitutoyo 照片是使用者自己的照片（在 git 忽略的 `reference/`，不在 repo 裡），**只用來驗證**：從未放進訓練資料，
+  也沒有用來選訓練設定，只拿最後的模型比較一次。
+- 替換門檻：舊驗證集字元正確率 ≥ 98%（通過）、任務照片 ≥ 11/14（**未通過**，10）、Mitutoyo 照片 > 0（**未通過**，0）。
+  所以 `ModelAssets/SevenSegment/SevenSegmentDetector.mlpackage` **沒有替換**；微調後的候選模型只留在 git 忽略的 `TrainingData/sevenseg/run-ft/`。
+- 觀察：合成 lcd_thin 進步很多（62% → 96%），但沒有轉移到真實照片；真實照片整張偏橘、摩爾紋更強、小數點幾乎看不見。
+  要再改善需要更多真實照片（其他數值，部分可用於訓練），這由專案擁有者決定。
 
 **授權**
 
@@ -195,13 +233,102 @@ xcodebuild test -scheme GaugeKit-Package -destination 'platform=macOS' -skipMacr
   - 種子 4 五題都填了，但沒有呼叫 `submit_task_list`，只回「今日任務單已全部完成」然後重讀圖表直到 40 步（答案仍被計分 3/5）。
   - 有讀到正確數值卻填錯：例如種子 4 的 task-1（sevenseg-12 讀到 `40`，是否大於 66）模型先拿 task-2 的 `26.2 > 54` 去比較，再把 `yes` 填到 task-1；表格題 chart-09 問「E 線」卻填了「A 線」的 412。
 
+## 5. 指針錶：mv2npp 的軸心與刻度點
+
+mv2npp（`GaugePose`，YOLO11s-pose）每次輸出 7 個點：軸心、指針尖端、刻度最小、刻度最大、25%、50%、75%。
+模型檔沒有改（仍是下載的原始權重），改的是 App 怎麼用這 7 個點（`Packages/GaugeKit/Sources/GaugeCore`）：
+
+1. **軸心當圓心**（`PrintedScaleReader.readDial`）：mv2npp 找到的軸心在照片內、且離錶盤中心不到一個半徑時，
+   就用它當圓心，不看信心高低；刻度數字的角度改成繞這個軸心重新量（`CircularScale.seen(from:)`）。
+   刻度只占上方一小段弧的錶（例如微差壓錶），用數字排成的圓推出來的圓心會偏很多，改用軸心後才讀得準。
+2. **數字不夠時用刻度點建刻度**（`ScalePointScale`）：Vision 讀到的數字排不成刻度（少於 4 個）時，
+   用模型的 5 個刻度點（每個點信心 ≥ 0.5）當 0%、25%、50%、75%、100% 的位置，再用讀到的數字決定數值：
+   - 數字要落在刻度點的半徑附近，先兩兩配對找出最多數字同意的刻度，再用最小平方法重算，每個數字的誤差都要在全程的 4% 內。
+   - 兩端接近整數（例如 0、1）就取整數；只讀到 2 個數字時，兩端都必須是整數才採用，避免拼出 −886～1871 這種刻度。
+   - 刻度點必須順時針排列；不符合就不採用，回到「找不到錶盤」。
+3. **從軸心找細指針線**（`NeedleDetector.outerNeedle`，在 `GaugeReadingPipeline` 裡）：只在刻度範圍內、
+   兩端各多 2.2 格（不超過刻度沒涵蓋的角度的一半）搜尋從軸心向外的細線，用線的外端相對軸心的角度算讀數。
+   跟模型角度相差 12° 以內時信心取兩者較高；找到的線明顯比模型角度上的更清楚時改用這條線。
+   這是為了紅色細指針：模型估的尖端常偏幾度。
+
+gaugelens 不輸出軸心和刻度點，所以這三項只對 mv2npp 有效，gaugelens 的結果不變。
+
+在 13 張任務指針錶照片上（mv2npp）：在誤差範圍內讀對的從 1 張變成 7 張；gauge-05、gauge-08 給出錯的讀值但標為低信心，gauge-06 仍讀錯。
+讀到的值若停在刻度端點外，說明文字會寫「讀值取最近的端點」，並提醒「再讀一次也是同樣結果」，避免語言模型反覆重讀。
+代理迴圈也會擋下與上一次成功呼叫完全相同的工具呼叫，直接回上次結果並提示填答（算一次失敗，連續 3 次跳過該題）。
+
 ---
 
-## 5. 已知限制
+## 6. 即時辨識
+
+首頁的指針錶區塊與七段顯示器區塊各有一個「即時辨識」按鈕：相機連續讀畫面，每張的結果投一票，停止後選出最可能的讀值。
+畫面在 `LiveRecognitionView` / `LiveRecognitionModel`（App），投票邏輯在 `LiveVoteTally`（`GaugeCore`，純 Swift，有單元測試）。
+
+**流程**
+
+```
+首頁「即時辨識」
+  │  指針錶：先選做法（只有 Core ML 做法：gaugelens、mv2npp、gaugelens + mv2npp 互相檢查；語言模型每張要好幾秒，不提供）
+  │  七段顯示器：只有一個模型，直接開始
+  ▼
+相機（AVCaptureVideoDataOutput）→ 只留最新一張（LatestFrame，不排隊；讀的時候進來的畫面直接丟掉）
+  → 轉成正向的 CGImage → 辨識（不在主執行緒）
+       指針錶：GaugeReadingMethod.read → LiveGaugeVote → LiveVoteTally
+       七段：SevenSegmentReader.read → 主要那一行的文字（SevenSegmentReading.liveResult）→ LiveVoteTally
+  → 畫面：相機預覽、「參與辨識的模型」、已辨識 / 未讀到 張數、最近一張的秒數、即時前 5 名
+  ▼
+「停止」→ 關相機、顯示完整排行 → 點一列 →「已選擇：<值>（<n> 票）」；「重新開始」清掉票數
+```
+
+App 進背景或離開畫面時相機與辨識都會停（`ForegroundGPUWork`：背景不跑 GPU 工作）。
+
+**投票與分組規則**（`LiveVoteTally`）
+
+- 每張有讀值的畫面就是一票，不管信心高低；估計的讀值、超出刻度的讀值也算。
+- 有 A/B 兩個候選時只有 A 投票。沒有讀值的畫面只增加「未讀到」的張數，不進排行。
+- 指針錶分組：單位 + 讀值取到 10^floor(log10(全程 / 100)) 的倍數，全程 = 該讀值的刻度最大值 − 最小值
+  （全程 1000 → 每 10 一組，1 MPa → 0.01）；沒有全程時取 3 位有效數字。
+  App 目前的指針錶做法不回傳刻度全程，所以實際上都是 3 位有效數字（例如 `20.4 bar`）。
+- 七段分組：主要那一行的文字完全相同才同一組（例如 `-0.02365`）；空字串不投票。
+- 排行：票數多的在前，同票時平均信心高的在前，再同時先出現的在前。每列顯示值（含單位）、票數、占全部票數的百分比、平均信心。
+- **互相檢查**（指針錶，只在即時模式）：兩個模型各讀一次；單位相同且相差不到較大值的 2% 時算一致，取信心較高者的值、信心 +0.2；
+  不一致時信心較高者投票（信心減半），另一個只當第二候選；只有一個讀到就用那一個。
+
+**模擬器的測試畫面**
+
+模擬器沒有相機，改用 App 內的任務照片（`SimulationImages`）每 0.3 秒送一張當畫面（`TestFrameSource`）；實機一律用相機。
+
+| 模式 | 測試畫面 | 模擬器結果（2026-12-30） |
+| --- | --- | --- |
+| 指針錶 | `gauge-01.jpg`、`gauge-02.jpg` 輪流 | mv2npp：`20.4 bar` 68%、`1.24 bar` 32%（答案 20.5、1.25），每張約 1.2 s |
+| 七段顯示器 | `sevenseg-06.jpg` | `-0.4` 100%、平均信心 93%，每張約 0.23 s |
+
+真實相機畫面（含畫面方向）只能在實機確認。
+
+### 參與辨識的模型與參數量
+
+| 模型 | 架構 | 參數量 |
+|---|---|---|
+| gaugelens（`GaugelensPoints`） | ResNet-18 + 3 層反卷積熱圖 | 15,367,812（約 15.4 M） |
+| mv2npp-gauge-pose（`GaugePose`） | YOLO11s-pose | 9,701,154（約 9.7 M） |
+| Apple Vision 文字辨識（讀刻度數字） | 系統內建 | 參數未公開 |
+| 七段顯示器偵測（`SevenSegmentDetector`，自訓練，原始模型） | CenterNet 式（類 ResNet + FPN） | 2,580,440（PyTorch 數） |
+
+指針錶的「參與辨識的模型」依做法列出：gaugelens 或 mv2npp 各一行加上 Apple Vision，互相檢查列出兩個模型加 Apple Vision。
+七段顯示器列「七段顯示器偵測（自訓練，CenterNet 式）— 2,580,440 參數」；第 1 節的微調模型沒有替換，所以不標註微調版。
+
+數法：`python3 scripts/count_model_params.py ModelAssets/NeedleModels/*.mlmodelc`，加總編譯後 `model.mil` 裡
+所有非純量的浮點常數（卷積權重與偏差；轉檔時 BatchNorm 已併進卷積），不算 YOLO 的 anchor/stride 表（42,000 個值）。
+因為 BatchNorm 已併入，數字比 PyTorch 原始模型略少：同樣數法在七段模型得 2,577,560，PyTorch 數的是 2,580,440。
+App 裡以常數顯示（`LiveGaugeMethod`、`SevenSegmentModelInfo`）。
+
+---
+
+## 7. 已知限制
 
 - **Qwen3.5 0.8B 容易填錯格式、也容易不讀照片就亂填**：正確率 16.7% 幾乎等於猜。只適合展示流程，不適合實際使用。
 - **Qwen3-VL 2B 不一定會送出**（5 份裡 2 份到 40 步上限），遇到讀不到的照片會重複呼叫；每份任務單約 1 分鐘（Mac Release，iPhone 會更慢）。
-- **指針錶辨識**在任務照片上大多讀不到或讀錯（老舊錶盤、刻度看不清、指針在靜止位置），這限制了指針題的上限，與語言模型無關。
+- **指針錶辨識**：mv2npp 在 13 張任務指針錶照片讀對 7 張，其餘仍讀不到或讀錯（老舊錶盤、刻度看不清、指針在靜止位置），這限制了指針題的上限，與語言模型無關。第 4 節的量測是在第 5 節的修改之前做的。斜拍、反光讓 Vision 幾乎讀不到數字的照片仍讀不出來；直條式（edgewise）電表不支援。
 - 七段讀取不認得印刷的「MINUS」字樣、VFD 一行兩個數字、沒亮的灰色殘影段可能被讀成 8；規則是看著 14 張任務照片調的。
 - 圖表讀取（Vision）讀不到旋轉 90° 的座標軸文字；答案只在圖例或軸標題時讀不出來（9 張任務圖表中 6 張全部正確）。
 - 量測只有每個模型 5 份任務單（24 題），數字的誤差很大；temperature 0，同一份任務單每次結果相同。
@@ -209,7 +336,7 @@ xcodebuild test -scheme GaugeKit-Package -destination 'platform=macOS' -skipMacr
 
 ---
 
-## 6. 照片出處
+## 8. 照片出處
 
 任務照片共 36 張，在 `AnalogGaugeReader/SimulationImages/`，每張的標題、作者、授權、來源網址都記在
 [`catalog.json`](AnalogGaugeReader/SimulationImages/catalog.json)，App 的「今日任務模擬 → 照片出處」頁面也逐張列出（網址可點）。
