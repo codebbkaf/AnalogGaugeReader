@@ -161,8 +161,8 @@
         "Verify in simulator: screenshot via the /tmp UI-test driver pattern in the Gaugelens progress.txt (no dev-browser for this iOS app)"
       ],
       "priority": 9,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Gaugelens commit c948b04 on ralph/offline-port. Simulator (Release, iPhone 17 iOS 27.0, deleted afterwards): sevenseg-06 -> -0.4 (99%) with boxes; sevenseg-07 -> 66. (49%) with the orange low-confidence hint; 重新選擇 replaces the result. Camera path not exercised (simulator has no camera)."
     },
     {
       "id": "US-010",
